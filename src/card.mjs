@@ -10,7 +10,7 @@ const TAG = "dodena-coronahunter-card";
 const DEFAULTS = { sound: true, highscore: true, fullscreen: true, autofire: true, gamepad: true };
 const LABELS = {
   sound: "Ton beim Start", highscore: "Bestwert lokal speichern und anzeigen",
-  fullscreen: "Vollbildtaste anzeigen", autofire: "Beim Ziehen automatisch feuern",
+  fullscreen: "Vollbildtaste anzeigen", autofire: "Beim Ziehen mit der Maus automatisch feuern",
   gamepad: "Gamepad unterstützen"
 };
 
@@ -94,9 +94,11 @@ export function registerCard({ images, sounds, css, version }) {
     configure() {
       this.el("full").hidden = !this.config.fullscreen;
       this.el("padTip").hidden = !this.config.gamepad;
-      this.el("dragTip").textContent = this.config.autofire
-        ? "Ziehe mit Finger oder Maus auf dem Spielfeld. Dein Schiff bewegt sich mit und feuert automatisch."
-        : "Ziehe mit Finger oder Maus auf dem Spielfeld. Halte die Feuertaste zum Schießen.";
+      this.el("dragTip").textContent =
+        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
+        (this.config.autofire
+          ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
+          : "Mit der Maus steuerst du durch Ziehen und schießt mit der Leertaste.");
       this.el("pause").hidden = this.game?.status !== "playing";
       this.audioButton();
     }

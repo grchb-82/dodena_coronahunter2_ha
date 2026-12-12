@@ -1,39 +1,35 @@
-# DODENA CoronaHunter v0.1.0
+# DODENA CoronaHunter v0.1.1
 
 ## Commit-Titel
 
 ```text
-feat: CoronaHunter 2 als Home-Assistant-Karte hinzufügen
+fix: Touchsteuerung und Feuern beim Einsammeln von Power-ups trennen
 ```
 
 ## Commit-Text
 
 ```text
-Portiere CoronaHunter 2 auf Canvas und bündle die Spielgrafiken, Musik
-und Soundeffekte in einer JavaScript-Datei für das Dashboard.
+Verhindere, dass eine Berührung des Spielfelds einen Schuss auslöst.
+Beim Ziehen steuert ein Finger das Schiff. Ein zweiter Finger kann über
+die Feuertaste gezielt schießen oder Dauerfeuer auslösen.
 
-- Ergänze Gegnerwellen, Bosskämpfe und sechs Power-ups.
-- Unterstütze Tastatur, Maus, Touch und kompatible Gamepads.
-- Biete ein Pausenmenü, eine Spielhilfe und einen Vollbildmodus an.
-- Speichere persönliche Bestwerte pro HA-Benutzer im Browser.
-- Stelle die Kartenoptionen über den visuellen Editor und YAML bereit.
+Begrenze die Option autofire auf Mauseingaben und erläutere die
+Bedienung in der Spielhilfe, im Karteneditor und in der Anleitung.
 ```
 
 ## Commit title
 
 ```text
-feat: add CoronaHunter 2 as a Home Assistant dashboard card
+fix: prevent touch steering from firing at power-ups
 ```
 
 ## Commit body
 
 ```text
-Port CoronaHunter 2 to Canvas and bundle the game artwork, music and
-sound effects into a single JavaScript file for the dashboard.
+Separate touch movement from shooting so players can collect power-ups
+without firing at them. Use the fire button for single shots or hold
+it with a second finger for continuous fire while steering.
 
-- Add enemy waves, boss encounters and six power-ups.
-- Support keyboard, mouse, touch and compatible gamepads.
-- Add a pause menu, in-game help and a fullscreen mode.
-- Store personal best scores in the browser for each Home Assistant user.
-- Expose card options through the visual editor and YAML.
+Apply autofire only to mouse input and explain the controls in the
+card editor, in-game help and README.
 ```

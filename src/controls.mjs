@@ -35,9 +35,9 @@ export class Controls {
       card.audio.unlock();
       canvas.setPointerCapture(e.pointerId);
       const p = card.game.player;
-      this.drag = { id: e.pointerId, fromX: e.clientX, fromY: e.clientY,
+      this.drag = { id: e.pointerId, pointerType: e.pointerType, fromX: e.clientX, fromY: e.clientY,
         x: p.x, y: p.y, target: { x: p.x, y: p.y } };
-      if (card.config.autofire) this.queueFire();
+      if (this.mouseAutofire) this.queueFire();
     });
     listen(canvas, "pointermove", e => {
       const d = this.drag;
@@ -75,6 +75,11 @@ export class Controls {
       listen(card.shadowRoot, event, release);
     }
     listen(canvas, "contextmenu", e => e.preventDefault());
+  }
+
+  get mouseAutofire() {
+    // Der erste Schuss und das Dauerfeuer müssen dieselbe Eingaberegel beachten.
+    return this.drag?.pointerType === "mouse" && this.card.config.autofire;
   }
 
   queueFire() {
@@ -168,7 +173,7 @@ export class Controls {
       y: (key("ArrowDown", "KeyS") - key("ArrowUp", "KeyW")) || pad.y || 0,
       target: this.drag?.target,
       boost: key("AltLeft", "ShiftLeft", "ShiftRight") || pad.boost || held("boost") || g.tick < this.boostUntil,
-      fire: Boolean(key("Space") || pad.fire || held("fire") || (this.drag && this.card.config.autofire) ||
+      fire: Boolean(key("Space") || pad.fire || held("fire") || this.mouseAutofire ||
         (g.tick < this.fireUntil && g.lastShot === this.fireStamp))
     };
   }
