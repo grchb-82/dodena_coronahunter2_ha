@@ -10,7 +10,7 @@ const TAG = "dodena-coronahunter-card";
 const DEFAULTS = { sound: true, highscore: true, fullscreen: true, autofire: true, gamepad: true };
 const LABELS = {
   sound: "Ton beim Start", highscore: "Bestwert lokal speichern und anzeigen",
-  fullscreen: "Vollbildtaste anzeigen", autofire: "Beim Ziehen mit der Maus automatisch feuern",
+  fullscreen: "Vollbildtaste anzeigen", autofire: "Maus-Autofeuer auf Geräten ohne Touchscreen",
   gamepad: "Gamepad unterstützen"
 };
 
@@ -94,11 +94,7 @@ export function registerCard({ images, sounds, css, version }) {
     configure() {
       this.el("full").hidden = !this.config.fullscreen;
       this.el("padTip").hidden = !this.config.gamepad;
-      this.el("dragTip").textContent =
-        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
-        (this.config.autofire
-          ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
-          : "Mit der Maus steuerst du durch Ziehen und schießt mit der Leertaste.");
+      if (this.help) this.updateDragTip();
       this.el("pause").hidden = this.game?.status !== "playing";
       this.audioButton();
     }
@@ -255,10 +251,19 @@ export function registerCard({ images, sounds, css, version }) {
       this.focusGame();
     }
 
+    updateDragTip() {
+      this.el("dragTip").textContent =
+        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
+        (this.config.autofire && this.controls.mouseOnly
+          ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
+          : "Auf diesem Gerät dient das Spielfeld nur zum Steuern.");
+    }
+
     toggleHelp() {
       if (!this.game) return;
       if (this.game.status === "playing") this.togglePause();
       this.help = !this.help;
+      if (this.help) this.updateDragTip();
       this.el("tips").scrollTop = 0;
       this.update();
       this.focusGame();

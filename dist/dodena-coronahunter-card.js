@@ -1,4 +1,4 @@
-/*! DODENA CoronaHunter v0.1.1 | Port von CoronaHunter 2 */
+/*! DODENA CoronaHunter v0.1.2 | Port von CoronaHunter 2 */
 (() => {
 "use strict";
 
@@ -746,6 +746,7 @@ class Controls {
     this.keys = new Set();
     this.holds = new Map();
     this.buttons = [];
+    this.touchSeen = false;
     this.reset();
   }
 
@@ -754,6 +755,7 @@ class Controls {
     this.holds.clear();
     this.drag = null;
     this.fireUntil = -1;
+    this.queuedByMouse = false;
     this.boostUntil = -1;
     this.pad = {};
     this.currentPad = null;
@@ -764,6 +766,11 @@ class Controls {
     const listen = (target, type, fn) => target.addEventListener(type, fn, { signal });
     listen(card.shadowRoot, "keydown", e => this.key(e, true));
     listen(card.shadowRoot, "keyup", e => this.key(e, false));
+    // Ein Touchstart kann nach dem ersten als Maus gemeldeten Pointerdown eintreffen.
+    listen(card.shadowRoot, "touchstart", () => {
+      this.touchSeen = true;
+      if (this.queuedByMouse) this.fireUntil = -1;
+    });
     listen(canvas, "pointerdown", e => {
       if (e.button !== 0 || !card.game || this.drag) return;
       if (card.game.status !== "playing") return;
@@ -772,9 +779,10 @@ class Controls {
       card.audio.unlock();
       canvas.setPointerCapture(e.pointerId);
       const p = card.game.player;
-      this.drag = { id: e.pointerId, pointerType: e.pointerType, fromX: e.clientX, fromY: e.clientY,
+      const mouse = e.pointerType === "mouse" && !e.sourceCapabilities?.firesTouchEvents && this.mouseOnly;
+      this.drag = { id: e.pointerId, mouse, fromX: e.clientX, fromY: e.clientY,
         x: p.x, y: p.y, target: { x: p.x, y: p.y } };
-      if (this.mouseAutofire) this.queueFire();
+      if (this.mouseAutofire) this.queueFire("mouse");
     });
     listen(canvas, "pointermove", e => {
       const d = this.drag;
@@ -814,13 +822,21 @@ class Controls {
     listen(canvas, "contextmenu", e => e.preventDefault());
   }
 
-  get mouseAutofire() {
-    // Der erste Schuss und das Dauerfeuer müssen dieselbe Eingaberegel beachten.
-    return this.drag?.pointerType === "mouse" && this.card.config.autofire;
+  get mouseOnly() {
+    // Bei gemischten oder fehlenden Geräteangaben steuert das Spielfeld nur.
+    return !this.touchSeen && navigator.maxTouchPoints === 0 &&
+      !navigator.userAgentData?.mobile &&
+      window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches === true &&
+      window.matchMedia?.("(any-pointer: coarse)")?.matches === false;
   }
 
-  queueFire() {
+  get mouseAutofire() {
+    return this.drag?.mouse && !this.touchSeen && this.card.config.autofire;
+  }
+
+  queueFire(source = "manual") {
     const g = this.card.game;
+    this.queuedByMouse = source === "mouse";
     this.fireUntil = g.tick + Math.ceil(g.delay * 60) + 1;
     this.fireStamp = g.lastShot;
   }
@@ -921,7 +937,7 @@ const TAG = "dodena-coronahunter-card";
 const DEFAULTS = { sound: true, highscore: true, fullscreen: true, autofire: true, gamepad: true };
 const LABELS = {
   sound: "Ton beim Start", highscore: "Bestwert lokal speichern und anzeigen",
-  fullscreen: "Vollbildtaste anzeigen", autofire: "Beim Ziehen mit der Maus automatisch feuern",
+  fullscreen: "Vollbildtaste anzeigen", autofire: "Maus-Autofeuer auf Geräten ohne Touchscreen",
   gamepad: "Gamepad unterstützen"
 };
 
@@ -1005,11 +1021,7 @@ function registerCard({ images, sounds, css, version }) {
     configure() {
       this.el("full").hidden = !this.config.fullscreen;
       this.el("padTip").hidden = !this.config.gamepad;
-      this.el("dragTip").textContent =
-        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
-        (this.config.autofire
-          ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
-          : "Mit der Maus steuerst du durch Ziehen und schießt mit der Leertaste.");
+      if (this.help) this.updateDragTip();
       this.el("pause").hidden = this.game?.status !== "playing";
       this.audioButton();
     }
@@ -1166,10 +1178,19 @@ function registerCard({ images, sounds, css, version }) {
       this.focusGame();
     }
 
+    updateDragTip() {
+      this.el("dragTip").textContent =
+        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
+        (this.config.autofire && this.controls.mouseOnly
+          ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
+          : "Auf diesem Gerät dient das Spielfeld nur zum Steuern.");
+    }
+
     toggleHelp() {
       if (!this.game) return;
       if (this.game.status === "playing") this.togglePause();
       this.help = !this.help;
+      if (this.help) this.updateDragTip();
       this.el("tips").scrollTop = 0;
       this.update();
       this.focusGame();
@@ -1313,7 +1334,7 @@ function registerCard({ images, sounds, css, version }) {
 
 registerCard({
   "css": ":host {\n  display:block;\n  min-width:0;\n  color-scheme:dark;\n  --ch-ink:#f6f7fb;\n  --ch-muted:#adbbcf;\n  --ch-mint:#74efda;\n  --ch-bg:#111925;\n  --ch-panel:#1d293b;\n  --ch-border:#344257;\n  --ch-mono:ui-monospace,\"SFMono-Regular\",Consolas,\"Liberation Mono\",monospace;\n}\n*, *::before, *::after { box-sizing:border-box }\n[hidden] { display:none !important }\nha-card {\n  display:block;\n  background:var(--ch-bg);\n  border:1px solid var(--ch-border);\n  color:var(--ch-ink);\n  border-radius:var(--ha-card-border-radius,17px);\n  overflow:hidden;\n}\n.shell {\n  font:500 14px/1.35 system-ui,sans-serif;\n  container-type:inline-size;\n  background:var(--ch-bg);\n  color:var(--ch-ink);\n  user-select:none;\n  -webkit-user-select:none;\n  -webkit-tap-highlight-color:transparent;\n}\n.console { width:100%; max-width:768px; margin:auto }\nheader, footer, .brand, .tools, .actions, .ready, .record, button, .meta {\n  display:flex;\n  align-items:center;\n}\nheader, footer { padding:0 12px; justify-content:space-between; gap:6px }\nheader { height:54px }\n.brand { min-width:0; gap:9px }\n.brand img { width:28px; height:28px; image-rendering:pixelated }\n.brand b { display:block; font:900 15px/1.2 var(--ch-mono); letter-spacing:2px }\n.brand small { display:block; color:var(--ch-muted); font:600 10px/1.3 var(--ch-mono); letter-spacing:.5px }\n.tools { gap:3px }\nbutton {\n  background:var(--ch-panel); border:1px solid var(--ch-border);\n  color:var(--ch-ink); padding:0 12px; height:44px;\n  min-width:0; justify-content:center; gap:7px; cursor:pointer;\n  font:700 14px/1.1 system-ui,sans-serif;\n  border-radius:10px; white-space:nowrap; touch-action:manipulation;\n}\nbutton svg, .record svg { width:20px; height:20px; flex-shrink:0 }\n.tools button { background:transparent; color:#d5deec; width:38px; height:40px; padding:0; border:0 }\n.tools #pause { color:var(--ch-mint) }\nbutton.primary { color:#0a2527; background:var(--ch-mint); border-color:#97f7e7; box-shadow:inset 0 -3px #39bbab }\nbutton:focus-visible, canvas:focus-visible { outline:2px solid #fff; outline-offset:-3px }\n@media(hover:hover) {\n  button:hover { filter:brightness(1.12) }\n  .tools button:hover { color:white; background:var(--ch-border) }\n}\nbutton:active, button.held { transform:translateY(1px); filter:brightness(.85) }\nbutton:disabled { opacity:.45; cursor:default }\n.stage { position:relative; width:100%; isolation:isolate; overflow:hidden; background:#0b0f18; border-radius:6px }\ncanvas { display:block; width:100%; height:auto; aspect-ratio:8/7; image-rendering:pixelated; cursor:pointer; outline:none }\n.playing canvas { touch-action:none; cursor:crosshair }\n.meta {\n  position:absolute; bottom:9px; left:50%; transform:translateX(-50%);\n  background:#101a2eee; color:white; font:700 13px var(--ch-mono);\n  padding:7px 12px; border-radius:6px; white-space:nowrap; pointer-events:none;\n}\n.overlay {\n  position:absolute; inset:0; z-index:2; background:#0c1323d9;\n  display:flex; flex-direction:column; padding:14px; align-items:center;\n  text-align:center; overflow:auto; overscroll-behavior:contain;\n}\n.panel { width:min(240px,95%); display:grid; gap:8px; margin:auto }\nh2 { margin:0; font-size:clamp(20px,6cqw,28px); letter-spacing:-.7px }\n#summary { font:600 13px var(--ch-mono); color:var(--ch-mint); margin:0 0 8px }\n#tips { background:#0d1524f7; padding:0; text-align:left }\n#tips article { width:min(100%,520px); margin:auto; padding:0 17px 18px; font-size:14px; line-height:1.55 }\n#tips .bar { position:sticky; top:0; background:#0e1625; padding:9px 0; display:flex; align-items:center; justify-content:space-between }\n.bar button { width:36px; height:36px; padding:0 }\n#tips p { margin:6px 0 12px; color:#d6e0ee }\n#tips b { color:var(--ch-mint) }\n#tips .items { display:grid; grid-template-columns:24px 1fr; align-items:center; gap:8px 10px; margin-top:10px }\n.items img { width:24px; height:24px; image-rendering:pixelated }\nfooter { height:70px }\n.ready, .actions { width:100%; gap:9px }\n.record { gap:9px; padding:0 6px; flex:1 }\n.record svg { color:#ffcb68; width:23px; height:23px }\n.record span { font:700 10px/1.4 var(--ch-mono); color:var(--ch-muted); letter-spacing:1.2px }\n#best { display:block; color:var(--ch-ink); font:800 19px/1.1 var(--ch-mono); letter-spacing:1px }\n#start { flex:1.25; min-width:48% }\n.actions button { flex:1; padding:0 6px; touch-action:none }\n.actions .primary { flex:1.15 }\n.actions button[aria-pressed=true]:not(.primary) { color:var(--ch-mint); border-color:currentColor; background:#103a40 }\n#loading { position:absolute; inset:0; background:var(--ch-bg); display:grid; place-items:center; padding:20px }\n.live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }\ndialog { border:0; padding:0; margin:0; max-width:none; max-height:none; height:100%; width:100%; background:#090e18 }\ndialog::backdrop { background:#090e18 }\n.shell.big {\n  position:fixed; inset:0; display:flex; align-items:center; justify-content:center;\n  width:100%; height:100%; z-index:10000; background:#090e18;\n  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);\n  container-type:size;\n}\n.big .console {\n  width:min(100%,calc((100vh - 124px)*8/7));\n  width:min(100cqw,calc((100cqh - 124px)*8/7));\n  max-width:none;\n}\n.big .console header, .big .console footer { padding:0 4px }\n@container (max-width:365px) {\n  header, footer { padding:0 8px }\n  .brand { gap:6px }\n  .tools { gap:0 }\n  .tools button { width:34px }\n  .actions { gap:6px }\n  .actions button { gap:5px; font-size:13px }\n  .record { padding:0 3px; gap:6px }\n  #start { font-size:13px; padding:0 6px }\n}\n@container (max-width:299px) {\n  .brand img, .record svg, .actions svg { display:none }\n  .tools button { width:30px }\n  .panel { gap:5px }\n  .panel button { height:32px }\n  #summary { margin:0 }\n}\n@media (orientation:landscape) and (max-height:560px) {\n  .big .console { display:grid; grid-template-columns:64px minmax(0,1fr) 100px; align-items:center; width:min(100%,calc(100vh * 8 / 7 + 164px)); width:min(100cqw,calc(100cqh * 8 / 7 + 164px)) }\n  .big .console header,.big .console footer,.big .tools,.big .ready,.big .actions { flex-direction:column; justify-content:center; height:auto }\n  .big .brand b,.big .brand small,.big .record svg { display:none }\n  .big .brand img { display:block; margin-bottom:8px }\n  .big .record { padding:0; margin-bottom:10px }\n  .big .actions button,.big #start { flex:auto; width:100%; height:58px; flex-direction:column; font-size:12px; padding:0; gap:3px }\n  .big .actions { gap:14px }\n}\n",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "images": {
     "damage_txt": "iVBORw0KGgoAAAANSUhEUgAAACMAAAAFCAYAAADPLFVyAAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAZiS0dEAP8A9AAAgeqn/wAAAAlwSFlzAAAuIwAALiMBeKU/dgAAAAd0SU1FB+kHFBUXAxajSIUAAABQSURBVCjPrVLZCgAgDNLo/3/Z3jpgc0H55GQXbgQgLBAnFOgysYo+CHIPXUmR40p4VQund3hkjbg5cjPYuTy1VizDwPLspM/5vbj1D/D2lwbe5BwH3i+jgQAAAABJRU5ErkJggg==",
     "energy": "iVBORw0KGgoAAAANSUhEUgAAACMAAAAFCAYAAADPLFVyAAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAZiS0dEAP8A9AAAgeqn/wAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAd0SU1FB+kIAhY2B2g1uLQAAABbSURBVCjPrZLBEsAwBESfTv7/l7eXTkcUcagLYXeDxACxmz1eLvbnDh9zNLVM/yPui0oEO/wprjgCuIqL/RQaNBrzNuRYxE8n/WMzajiswXtnGzrhK272B1+7AbbAKu5nYNqOAAAAAElFTkSuQmCC",

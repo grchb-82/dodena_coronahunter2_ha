@@ -1,35 +1,35 @@
-# DODENA CoronaHunter v0.1.1
+# DODENA CoronaHunter v0.1.2
 
 ## Commit-Titel
 
 ```text
-fix: Touchsteuerung und Feuern beim Einsammeln von Power-ups trennen
+fix: Automatisches Feuern auf Touchgeräten verhindern
 ```
 
 ## Commit-Text
 
 ```text
-Verhindere, dass eine Berührung des Spielfelds einen Schuss auslöst.
-Beim Ziehen steuert ein Finger das Schiff. Ein zweiter Finger kann über
-die Feuertaste gezielt schießen oder Dauerfeuer auslösen.
+Begrenze das automatische Feuern auf eindeutig erkannte Mausgeräte
+ohne Touchscreen. Berücksichtige als Maus gemeldete Touchbewegungen
+und verwerfe vorgemerkte Mausschüsse beim ersten Touchkontakt.
 
-Begrenze die Option autofire auf Mauseingaben und erläutere die
-Bedienung in der Spielhilfe, im Karteneditor und in der Anleitung.
+Zeige die passende Steuerung in der Spielhilfe an und erläutere
+die Option für Maus-Autofeuer im Karteneditor.
 ```
 
 ## Commit title
 
 ```text
-fix: prevent touch steering from firing at power-ups
+fix: prevent touch gestures reported as mouse input from firing
 ```
 
 ## Commit body
 
 ```text
-Separate touch movement from shooting so players can collect power-ups
-without firing at them. Use the fire button for single shots or hold
-it with a second finger for continuous fire while steering.
+Require a fine pointer with hover support and no indication of touch
+input before enabling mouse autofire. Cancel pending mouse shots when
+a touch contact arrives and preserve explicit fire button presses.
 
-Apply autofire only to mouse input and explain the controls in the
-card editor, in-game help and README.
+Show the active controls in the in-game help and clarify the mouse
+autofire setting in the card editor.
 ```

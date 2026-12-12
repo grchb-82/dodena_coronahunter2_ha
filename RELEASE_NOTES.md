@@ -1,13 +1,11 @@
-# DODENA CoronaHunter v0.1.1
+# DODENA CoronaHunter v0.1.2
 
-## Touch controls
+## Steering on phones and tablets
 
-You can now steer toward power-ups without shooting them. Neither tapping nor dragging on the playfield triggers a shot.
+This update prevents automatic shots when a touch device reports a finger movement as mouse input. Drag on the playfield to collect power-ups. Tap **Feuer** with a second finger for a single shot or hold the button for continuous fire.
 
-- Drag with one finger to steer.
-- Tap **Feuer** with a second finger for a single shot, or hold it for continuous fire.
-- Release **Feuer** as you approach a power-up. Shots already in flight can still hit it.
+## Mouse autofire
 
-## Card settings
+The card enables mouse autofire only when the browser reports a fine pointer with hover support and no touch capability. On touchscreen laptops and tablets with an external mouse, use **Feuer** or the space bar to shoot.
 
-The `autofire` option now applies only to mouse input. Touch steering works without automatic fire even if your existing configuration includes `autofire: true`. No YAML changes are required.
+Set `autofire: false` to disable firing from the playfield on all devices. The in-game help shows which controls are active.

@@ -9,6 +9,7 @@ export class Controls {
     this.keys = new Set();
     this.holds = new Map();
     this.buttons = [];
+    this.touchSeen = false;
     this.reset();
   }
 
@@ -17,6 +18,7 @@ export class Controls {
     this.holds.clear();
     this.drag = null;
     this.fireUntil = -1;
+    this.queuedByMouse = false;
     this.boostUntil = -1;
     this.pad = {};
     this.currentPad = null;
@@ -27,6 +29,11 @@ export class Controls {
     const listen = (target, type, fn) => target.addEventListener(type, fn, { signal });
     listen(card.shadowRoot, "keydown", e => this.key(e, true));
     listen(card.shadowRoot, "keyup", e => this.key(e, false));
+    // Ein Touchstart kann nach dem ersten als Maus gemeldeten Pointerdown eintreffen.
+    listen(card.shadowRoot, "touchstart", () => {
+      this.touchSeen = true;
+      if (this.queuedByMouse) this.fireUntil = -1;
+    });
     listen(canvas, "pointerdown", e => {
       if (e.button !== 0 || !card.game || this.drag) return;
       if (card.game.status !== "playing") return;
@@ -35,9 +42,10 @@ export class Controls {
       card.audio.unlock();
       canvas.setPointerCapture(e.pointerId);
       const p = card.game.player;
-      this.drag = { id: e.pointerId, pointerType: e.pointerType, fromX: e.clientX, fromY: e.clientY,
+      const mouse = e.pointerType === "mouse" && !e.sourceCapabilities?.firesTouchEvents && this.mouseOnly;
+      this.drag = { id: e.pointerId, mouse, fromX: e.clientX, fromY: e.clientY,
         x: p.x, y: p.y, target: { x: p.x, y: p.y } };
-      if (this.mouseAutofire) this.queueFire();
+      if (this.mouseAutofire) this.queueFire("mouse");
     });
     listen(canvas, "pointermove", e => {
       const d = this.drag;
@@ -77,13 +85,21 @@ export class Controls {
     listen(canvas, "contextmenu", e => e.preventDefault());
   }
 
-  get mouseAutofire() {
-    // Der erste Schuss und das Dauerfeuer müssen dieselbe Eingaberegel beachten.
-    return this.drag?.pointerType === "mouse" && this.card.config.autofire;
+  get mouseOnly() {
+    // Bei gemischten oder fehlenden Geräteangaben steuert das Spielfeld nur.
+    return !this.touchSeen && navigator.maxTouchPoints === 0 &&
+      !navigator.userAgentData?.mobile &&
+      window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches === true &&
+      window.matchMedia?.("(any-pointer: coarse)")?.matches === false;
   }
 
-  queueFire() {
+  get mouseAutofire() {
+    return this.drag?.mouse && !this.touchSeen && this.card.config.autofire;
+  }
+
+  queueFire(source = "manual") {
     const g = this.card.game;
+    this.queuedByMouse = source === "mouse";
     this.fireUntil = g.tick + Math.ceil(g.delay * 60) + 1;
     this.fireStamp = g.lastShot;
   }

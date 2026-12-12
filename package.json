@@ -1,6 +1,6 @@
 {
   "name": "dodena-coronahunter-card",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "CoronaHunter 2 als lokale Home-Assistant-Dashboardkarte",
   "type": "module",
