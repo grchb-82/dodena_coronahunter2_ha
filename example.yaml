@@ -1,0 +1,6 @@
+type: custom:dodena-coronahunter-card
+sound: true
+highscore: true
+fullscreen: true
+autofire: true
+gamepad: true

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DODENA CoronaHunter · 0.1.0</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;
+      padding:12px;background-color:#080e18;background-image:radial-gradient(#253246 1px,transparent 1px);
+      background-size:18px 18px;font:14px system-ui,sans-serif}
+    main{width:min(100%,560px,max(280px,calc((100vh - 156px) * 8 / 7)));min-width:0;
+      box-shadow:0 18px 60px #000b;border-radius:17px}
+  </style>
+</head>
+<body>
+  <main>
+    <dodena-coronahunter-card></dodena-coronahunter-card>
+    <noscript>Bitte aktiviere JavaScript in deinem Browser.</noscript>
+  </main>
+  <script>
+    /* BUNDLE */
+    const card = document.querySelector("dodena-coronahunter-card");
+    card.setConfig({type:"custom:dodena-coronahunter-card"});
+    card.canvas.focus({preventScroll:true});
+  </script>
+</body>
+</html>
