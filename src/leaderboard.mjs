@@ -22,7 +22,7 @@ export class Leaderboard {
   get open() { return Boolean(this.watch); }
 
   get available() {
-    return this.card.config.highscore && Boolean(this.hass?.user?.id) &&
+    return this.card.config.highscore && this.card.permission.allowed() && Boolean(this.hass?.user?.id) &&
       this.hass.config?.components?.includes?.(SCORE_DOMAIN) &&
       typeof this.hass.callWS === "function" &&
       typeof this.hass.connection?.subscribeMessage === "function";
@@ -78,7 +78,7 @@ export class Leaderboard {
     panel.scrollTop = 0;
     this.render([], "Rangliste wird geladen …");
     if (!this.available) {
-      this.render([], "Für die gemeinsame Top 10 muss die Integration DODENA CoronaHunter in Home Assistant eingerichtet sein.");
+      this.render([], "Für die Top 10 fehlt die Freigabe von Home Assistant.");
       return;
     }
     try {

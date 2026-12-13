@@ -1,8 +1,8 @@
 {
   "name": "dodena-coronahunter-card",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
-  "description": "CoronaHunter 2 als lokale Home-Assistant-Dashboardkarte",
+  "description": "CoronaHunter 2 für Home Assistant mit persönlichen Schlafenszeiten",
   "type": "module",
   "scripts": {
     "build": "python3 tools/build.py"

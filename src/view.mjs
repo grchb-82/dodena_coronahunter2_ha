@@ -48,6 +48,16 @@ export function view(version, images) {
           <div class="stage">
             <canvas width="256" height="224" tabindex="0" aria-label="CoronaHunter 2 · Spiel starten mit Leertaste"></canvas>
             <div id="loading" role="status">Spiel wird geladen …</div>
+            <div id="gate" class="overlay" hidden>
+              <div>
+                <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true">
+                  <path d="M25 21A12 12 0 0 1 11 5a12 12 0 1 0 14 16Z" fill="currentColor"/>
+                  <path d="M22 4v8m-4-4h8m1 6v4m-2-2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <h2 id="gateTitle"></h2>
+                <p id="gateText"></p>
+              </div>
+            </div>
             <div id="notice" class="meta" hidden></div>
             <button id="retryScore" hidden>Top 10 · Erneut senden</button>
             <div id="scores" class="overlay" role="region" tabindex="0" aria-labelledby="scoreTitle" hidden>

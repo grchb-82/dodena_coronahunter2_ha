@@ -1,58 +1,54 @@
-# DODENA CoronaHunter 0.1.3
+# DODENA CoronaHunter 0.1.4
 
-CoronaHunter 2 als eigene Dashboard-Karte für Home Assistant. Die Portierung basiert auf dem Python-Spiel mit dem Entwicklungsstand v0.68 vom 7. September 2025. Sie übernimmt das Titelbild mit dem ursprünglichen Spielnamen, die Pixelgrafiken im Format 256 × 224, die Sounds und die Spielmechanik. Das Spiel läuft lokal im Frontend.
+CoronaHunter 2 als Integration mit eigener Dashboard-Karte für Home Assistant. Die Portierung basiert auf dem Python-Spiel mit dem Entwicklungsstand v0.68 vom 7. September 2025. Sie übernimmt das Titelbild mit dem ursprünglichen Spielnamen, die Pixelgrafiken im Format 256 × 224, die Sounds und die Spielmechanik. Das Spiel läuft lokal im Frontend.
 
-## Update auf v0.1.3
+Du richtest die Schlafenszeiten unter **Einstellungen → Geräte & Dienste** ein. Die Integration lädt die Karte automatisch.
 
-Ersetze bei manueller Installation die bisherige JavaScript-Datei durch die neue Datei aus `dist`. Ändere die **vorhandene** Ressourcen-URL auf `/local/dodena-coronahunter-card.js?v=0.1.3` und lade die Seite vollständig neu. Ist die Karte doppelt eingetragen, kann die zuerst geladene Fassung aktiv bleiben. Bei HACS verwende den von HACS verwalteten Eintrag und entferne bei Bedarf alte manuelle Einträge. Unter DODENA muss außerhalb des Vollbilds **v0.1.3** erscheinen.
+## Vorbereitung beim Umstieg
 
-Für die gemeinsame **Top 10** installierst du zusätzlich die Integration wie im nächsten Abschnitt beschrieben. Für die Touchsteuerung genügt die aktualisierte Karte.
+- Entferne die alte CoronaHunter-Ressource unter **Einstellungen → Dashboards → Ressourcen** oder aus der bisherigen Ressourcenliste in YAML. Bei einer früheren HACS-Installation entferne den alten Dashboard-Eintrag für CoronaHunter.
+- Entferne die alte Version aus `www` und schließe auf den Geräten offene Seiten mit der alten Karte. Entferne auch lokal gespeicherte HTML-Spielversionen auf den betroffenen Geräten. Alte Kopien laufen unabhängig von Home Assistant.
+- Falls die vorherige Ranglisten-Integration eingerichtet war, entferne nur den Eintrag `dodena_coronahunter:` aus der `configuration.yaml`. Die vorhandene Rangliste in `.storage` wird wiederverwendet.
 
-## Gemeinsame Top 10 einrichten
+## Installation aus dem HA-ZIP
 
-1. Kopiere den Ordner `custom_components/dodena_coronahunter` aus diesem Projekt nach `/config/custom_components/dodena_coronahunter`. In diesem Ordner müssen `__init__.py`, `scores.py` und `manifest.json` direkt liegen. Dieser Schritt gilt auch für eine über HACS geladene Dashboard-Karte.
-2. Ergänze auf oberster Ebene der bestehenden `configuration.yaml` einmalig den folgenden Eintrag.
+1. Entpacke das HA-Installationsarchiv oder öffne das vollständige Projekt. Kopiere den vollständigen Ordner `custom_components/dodena_coronahunter` nach `/config/custom_components/dodena_coronahunter`. Die Datei `manifest.json` muss direkt darin liegen. Kopiere auch die Unterordner `frontend` und `translations`. Behalte andere Integrationen im Ordner `custom_components`.
+2. Starte Home Assistant neu. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und suche nach **DODENA CoronaHunter**.
+3. Wähle das erste HA-Konto, für das eine Sperre gelten soll. Stelle für jeden Wochentag Beginn und Ende ein und speichere. Ohne Auswahl eines Kontos beginnt die Einrichtung ohne Einschränkungen.
+4. Lade das Dashboard auf jedem Gerät vollständig neu. Füge bei Bedarf über **Dashboard bearbeiten → Karte hinzufügen → DODENA CoronaHunter** die Karte hinzu. Eine bereits vorhandene Karte mit dem Typ `custom:dodena-coronahunter-card` kann weiterverwendet werden.
 
-```yaml
-dodena_coronahunter:
-```
-
-3. Starte Home Assistant neu. Lade das Dashboard auf jedem Gerät neu. Lass `highscore` in der Kartenkonfiguration aktiviert.
-4. Öffne am Titelbild oder nach Spielende **Top 10**. Die Rangliste zeigt Platz, HA-Anzeigename, Level und Punkte. Auf kleinen Bildschirmen kannst du durch die Tabelle scrollen. Mit dem Kreuz oder Esc schließt du sie.
-
-Die zehn punktbesten abgeschlossenen Partien dieser HA-Instanz zählen. Ein Spieler kann mehrere Plätze belegen. Bei gleicher Punktzahl steht die zuerst gespeicherte Partie weiter oben. Ein Neustart aus der Pause oder der Abbruch einer Runde erzeugt keinen Eintrag. Geöffnete Tabellen erhalten Änderungen automatisch.
-
-Bei einem Übertragungsfehler kannst du die Partie vor dem nächsten Spiel mit **Top 10 · Erneut senden** nochmals übermitteln. Die Kennung der Partie verhindert einen doppelten Eintrag. Wenn die Karte beim Öffnen auf die fehlende Integration hinweist, prüfe den Ordner, den YAML-Eintrag und die HA-Protokolle nach dem Neustart.
-
-## Manuell installieren
-
-1. Kopiere `dist/dodena-coronahunter-card.js` nach `/config/www/dodena-coronahunter-card.js`. Lege den Ordner `www` bei Bedarf neben der `configuration.yaml` an. Wenn du ihn erstmals anlegst, starte Home Assistant einmal neu.
-2. Öffne **Einstellungen → Dashboards → ⋮ → Ressourcen → Ressource hinzufügen**. Wähle **JavaScript-Modul** und trage `/local/dodena-coronahunter-card.js?v=0.1.3` ein.
-3. Lade das Dashboard neu. Füge die Karte **DODENA CoronaHunter** hinzu oder nutze eine manuelle Karte mit dem folgenden YAML.
+Es ist kein zusätzlicher Ressourceneintrag erforderlich. Falls du die Karte per YAML platzierst, reicht dieser Eintrag im Dashboard.
 
 ```yaml
 type: custom:dodena-coronahunter-card
 ```
 
-Die einzelne JavaScript-Datei enthält alle Medien. Inhalte unter `www` sind über die jeweilige URL ohne Anmeldung abrufbar. Kopiere nur die fertige Datei dorthin. Das Spiel läuft auch ohne die Ranglisten-Integration.
+## Alternative über HACS
 
-Falls du die Ressourcen in YAML verwaltest, ergänze stattdessen den bestehenden `lovelace`-Abschnitt in `configuration.yaml`. Behalte vorhandene Ressourcen bei und registriere die Karte nur einmal.
+Sobald die Version im [GitHub-Repository](https://github.com/grchb-82/dodena_coronahunter2_ha) veröffentlicht ist, kannst du das Repository in HACS als benutzerdefiniertes Repository der Kategorie **Integration** hinzufügen und herunterladen. Fahre anschließend mit Schritt 2 fort. Verwende pro Installation nur einen der beiden Wege.
 
-```yaml
-lovelace:
-  resource_mode: yaml
-  resources:
-    - url: /local/dodena-coronahunter-card.js?v=0.1.3
-      type: module
-```
+## Weitere Konten und Wochenpläne
 
-Lade anschließend die Ressourcen und die Seite neu. Wenn eine ältere Version angezeigt wird, prüfe die Versionsangabe in der Ressourcen-URL und den Browser-Cache.
+Öffne **Einstellungen → Geräte & Dienste → DODENA CoronaHunter → Konfigurieren**. Wähle das nächste Konto oder ein Konto mit bestehendem Plan (✓). Du kannst einen Plan bearbeiten oder vollständig entfernen. Änderungen werden an verbundene Karten übermittelt.
 
-## HACS
+- Jeder aktive Tag legt den Beginn einer Sperre fest. Montag 20 Uhr bis 7 Uhr sperrt von Montagabend bis Dienstagmorgen. Dienstag zu deaktivieren verhindert eine neue Sperre am Dienstagabend.
+- Die vorgeschlagenen Uhrzeiten sind 20 bis 7 Uhr. Du kannst sie vor dem Speichern pro Tag anpassen. Gleiche Uhrzeiten bedeuten eine Sperre von 24 Stunden ab diesem Beginn. Ein deaktivierter Tag beginnt keine Sperre.
+- Die HA-Zeitzone ist maßgeblich. Eine laufende oder pausierte Partie endet bei Sperrbeginn ohne Eintrag in die Top 10. Bei Freigabe erscheint wieder das Titelbild.
+- Jedes Kind benötigt ein eigenes, angemeldetes HA-Konto ohne Berechtigung zur Änderung der Integration. Für Konten ohne Wochenplan gilt keine Zeitbeschränkung. Ein gemeinsam genutztes Konto hat auf allen Geräten denselben Plan.
 
-Füge [grchb-82/dodena_coronahunter2_ha](https://github.com/grchb-82/dodena_coronahunter2_ha) in HACS als benutzerdefiniertes Repository vom Typ **Dashboard** hinzu. Lade die Karte herunter und verwende die von HACS verwaltete Ressource. Entferne bei einem Wechsel von der manuellen Installation den alten Ressourceneintrag, damit die Karte genau einmal geladen wird.
+## Wenn die Karte gesperrt bleibt
 
-Der Dateiname `dodena-coronahunter-card.js` ist in `hacs.json` festgelegt. Für die gemeinsame Rangliste installierst du zusätzlich die [HA-Integration](#gemeinsame-top-10-einrichten).
+Prüfe, ob die Integration geladen ist, welches Konto angemeldet ist und ob die Verbindung zu Home Assistant besteht. Fehlt die Freigabe, startet kein Spiel. Nach einem Verbindungsabbruch kann ein erneutes Laden der Seite erforderlich sein. Kontrolliere, dass unter DODENA die Version **0.1.4** angezeigt wird.
+
+Die Sperre gilt für diese HA-Integration. Sie ersetzt keine Gerätesperre und erfasst weder alte Offline-Kopien noch unabhängig ausgeführte oder veränderte Versionen des Spiels.
+
+## Gemeinsame Top 10
+
+Öffne **Top 10** am Titelbild oder nach Spielende. Die Tabelle zeigt HA-Anzeigename, Level und Punkte.
+
+Die zehn punktbesten abgeschlossenen Partien dieser HA-Instanz zählen. Ein Spieler kann mehrere Plätze belegen. Bei gleicher Punktzahl steht die zuerst gespeicherte Partie weiter oben. Ein Neustart aus der Pause oder der Abbruch einer Runde erzeugt keinen Eintrag. Geöffnete Tabellen erhalten Änderungen automatisch.
+
+Bei einem Übertragungsfehler kannst du die Partie vor dem nächsten Spiel mit **Top 10 · Erneut senden** nochmals übermitteln. Die Kennung der Partie verhindert einen doppelten Eintrag.
 
 Vor einer öffentlichen Veröffentlichung die Weitergaberechte an den übernommenen Medien prüfen. Die Herkunft der verwendeten Audiodateien steht in [MEDIEN.md](MEDIEN.md).
 
@@ -79,7 +75,7 @@ gamepad: true
 
 ## Spielen
 
-Klicke auf **Spiel starten** oder tippe das Titelbild an. Wenn das Spielfeld den Fokus hat, startet auch die Leertaste. Die Tastatur steuert nur die fokussierte Karte. Beim Verlassen pausiert eine laufende Partie.
+Klicke auf **Spiel starten** oder tippe das Titelbild an. Wenn das Spielfeld den Fokus hat, startet auch die Leertaste. Die Tastatur steuert nur die fokussierte Karte. Bei Fokusverlust pausiert das Spiel. Ein Wechsel des HA-Kontos, eine Sperre oder das Entfernen der Karte beendet die laufende Partie.
 
 | Aktion | Tastatur | Touch und Maus | Gamepad mit Standardbelegung |
 | --- | --- | --- | --- |
@@ -105,23 +101,22 @@ Nach 35 Sekunden erscheinen in einer normalen Welle keine neuen Viren mehr. Soba
 
 Der persönliche Bestwert wird pro HA-Benutzer-ID und Browserprofil gespeichert. Ist der Browserspeicher blockiert, gilt er nur in der aktuellen Seitensitzung. Bereits vorhandene lokale Bestwerte enthalten keine vollständigen Partiedaten und werden nicht in die Top 10 übernommen.
 
-Die Integration speichert bis zu zehn Einträge über den HA-Speicher in `.storage/dodena_coronahunter.scores`. Die Karte sendet nach Spielende Punktzahl, Level und eine zufällige Partiekennung über die bestehende HA-Verbindung. Home Assistant ermittelt den Anzeigenamen aus der angemeldeten Sitzung. Fehlt der Name, erscheint „Spieler“. Alle angemeldeten Benutzer dieser Instanz können die Rangliste abrufen und Ergebnisse einreichen. Die Punkte entstehen im Browser. Der Server prüft das Datenformat, kann den Spielverlauf aber nicht verifizieren.
+Die Integration speichert bis zu zehn Einträge über den HA-Speicher in `.storage/dodena_coronahunter.scores`. Die Karte sendet nach Spielende Punktzahl, Level und eine zufällige Partiekennung über die bestehende HA-Verbindung. Home Assistant ermittelt den Anzeigenamen aus der angemeldeten Sitzung. Fehlt der Name, erscheint „Spieler“. Angemeldete Benutzer mit aktueller Spielfreigabe können die Rangliste abrufen und Ergebnisse einreichen. Die Punkte entstehen im Browser. Der Server prüft das Datenformat, kann den Spielverlauf aber nicht verifizieren.
 
 Mit `highscore: false` deaktivierst du auf dieser Karte den persönlichen Bestwert, den Zugriff auf die Tabelle und das Senden neuer Ergebnisse. Vorhandene Einträge bleiben gespeichert.
 
 ## Entwicklung
 
-Bearbeite die ES-Module und das Stylesheet in `src`. Die PNG- und MP3-Dateien in `assets` sind die Eingaben für den Build. Das erzeugte Modul in `dist` ist direkt auslieferbar. Zum Bauen reicht Python 3.10 oder neuer.
+Bearbeite die ES-Module und das Stylesheet in `src`. Die PNG- und MP3-Dateien in `assets` sind die Eingaben für den Build mit Python 3.10 oder neuer.
 
 ```sh
-python3 tools/build.py --offline CoronaHunter.html
+python3 tools/build.py
 ```
 
-Die optionale HTML-Datei enthält dieselbe Spielkarte und kann ohne HA in einem Browser geöffnet werden. Sie verwendet einen eigenen Gast-Bestwert. Die Datei wird für die Installation in Home Assistant nicht benötigt.
+Der Build erzeugt das Kartenmodul und das Medienpaket unter `custom_components/dodena_coronahunter/frontend`. Die Kopie des Kartenmoduls unter `dist` enthält nur den Code und kleine Symbole der Oberfläche. Die Integration stellt den vollständigen Mediensatz über die angemeldete HA-Sitzung nach Prüfung der Spielzeit bereit. Das Spiel benötigt eine aktuelle Freigabe. Die Karte erhält nur den aktuellen Status des eigenen Kontos. Die Wochenpläne verbleiben in den Optionen der Integration.
 
 ## Dokumentation
 
-- [Home Assistant – eigene Karten](https://contributors.home-assistant.io/frontend/custom-ui/card/)
-- [Home Assistant – Ressourcen registrieren](https://contributors.home-assistant.io/frontend/custom-ui/resources/)
-- [HACS – Dashboard-Repository](https://www.hacs.xyz/docs/publish/plugin/)
-- [HACS – Voraussetzungen](https://www.hacs.xyz/docs/publish/start/)
+- [Home Assistant – Einrichtungsdialog](https://contributors.home-assistant.io/core/integrations/config-flow/)
+- [Home Assistant – Optionen](https://contributors.home-assistant.io/core/integrations/options-flow/)
+- [HACS – Integrationen](https://www.hacs.xyz/docs/publish/integration/)

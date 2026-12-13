@@ -2,6 +2,7 @@ import { Game } from "./game.mjs";
 import { STEP } from "./geometry.mjs";
 import { Records } from "./records.mjs";
 import { Leaderboard } from "./leaderboard.mjs";
+import { PlayPermission } from "./access.mjs";
 import { Controls } from "./controls.mjs";
 import { Display, loadGraphics } from "./display.mjs";
 import { AudioBank } from "./audio.mjs";
@@ -26,7 +27,7 @@ export function settings(config) {
   return result;
 }
 
-export function registerCard({ images, sounds, css, version }) {
+export function registerCard({ images, css, version }) {
   if (customElements.get(TAG)) return;
 
   class CoronaHunterCard extends HTMLElement {
@@ -47,7 +48,9 @@ export function registerCard({ images, sounds, css, version }) {
       this.config = settings({});
       this.userId = "";
       this.records = new Records(this.userId);
-      this.audio = new AudioBank(sounds);
+      this.audio = new AudioBank({});
+      this.permission = new PlayPermission(this);
+      this.decode = loadGraphics;
       this.controls = new Controls(this);
       this.board = new Leaderboard(this);
       this.help = false;
@@ -71,10 +74,11 @@ export function registerCard({ images, sounds, css, version }) {
     set hass(hass) {
       this.board.bind(hass);
       const user = typeof hass?.user?.id === "string" ? hass.user.id : "";
-      if (user === this.userId) return;
-      this.userId = user;
-      this.records = new Records(user);
-      if (this.game) this.title(false);
+      if (user !== this.userId) {
+        this.userId = user;
+        this.records = new Records(user);
+      }
+      this.permission.bind(hass);
     }
 
     setConfig(config) {
@@ -138,7 +142,7 @@ export function registerCard({ images, sounds, css, version }) {
       on(window, "pagehide", () => this.deactivate());
       on(document, "visibilitychange", () => {
         if (document.hidden) this.deactivate();
-        else this.requestFrame();
+        else if (this.permission.allowed()) this.requestFrame();
       });
       on(this.shadowRoot, "focusout", e => {
         // Ein Wechsel zwischen Spielfeld und Steuertasten bleibt innerhalb der Karte.
@@ -157,22 +161,59 @@ export function registerCard({ images, sounds, css, version }) {
         });
         this.observer.observe(this);
       }
-      loadGraphics(images).then(graphics => {
-        if (signal.aborted) return;
-        this.graphics = graphics;
-        this.display = new Display(this.canvas, graphics.images);
-        this.el("loading").hidden = true;
-        this.el("start").disabled = false;
-        if (!this.game) this.title(false);
-        else this.update();
-      }).catch(error => {
-        if (signal.aborted) return;
-        this.el("loading").textContent = "Spielfeld konnte nicht geladen werden. Bitte die Seite neu laden.";
-        console.error("CoronaHunter", error);
-      });
+      this.permission.connect();
+    }
+
+    lock(reason) {
+      if (this.game) {
+        this.deactivate();
+        this.game = null;
+        this.display = null;
+        this.graphics = null;
+        this.audio.dispose();
+        this.audio.data = {};
+        this.board.reset();
+        this.help = false;
+        this.canvas.getContext("2d").clearRect(0, 0, this.canvas.width, this.canvas.height);
+      }
+      this.shell.classList.toggle("playing", false);
+      this.shadowRoot.querySelector(".actions").hidden = true;
+      this.shadowRoot.querySelector(".ready").hidden = true;
+      for (const id of ["menu", "tips", "notice", "pause", "loading"]) this.el(id).hidden = true;
+      for (const id of ["start", "resume", "restart", "help", "shield", "boost", "fire"]) {
+        this.el(id).disabled = true;
+      }
+      this.shell.classList.toggle("locked", true);
+      this.canvas.setAttribute("aria-hidden", "true");
+      this.canvas.tabIndex = -1;
+      this.el("gate").hidden = false;
+      const messages = {
+        checking: ["Einen Moment", "Home Assistant prüft die Spielzeit."],
+        loading: ["Spiel wird geladen", "Grafiken und Ton werden vorbereitet."],
+        bedtime: ["Schlafenszeit", "Das Spiel ist für dein Konto gesperrt. Es wird automatisch wieder freigegeben."],
+        unavailable: ["Spiel gesperrt", "Warte auf die Freigabe durch Home Assistant."]
+      };
+      const [heading, text] = messages[reason];
+      this.el("gateTitle").textContent = heading;
+      this.el("gateText").textContent = text;
+      this.el("announce").textContent = heading;
+    }
+
+    unlock(graphics, sounds) {
+      this.graphics = graphics;
+      this.display = new Display(this.canvas, graphics.images);
+      this.audio.data = sounds;
+      this.shell.classList.toggle("locked", false);
+      this.canvas.setAttribute("aria-hidden", "false");
+      this.canvas.tabIndex = 0;
+      this.el("gate").hidden = true;
+      this.el("restart").disabled = false;
+      this.el("resume").disabled = false;
+      this.title(false);
     }
 
     disconnectedCallback() {
+      this.permission.stop();
       this.board.close();
       this.listeners?.abort();
       this.listeners = null;
@@ -188,6 +229,7 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     title(focus = true) {
+      if (!this.graphics || !this.permission.allowed()) return;
       this.board.reset();
       this.audio.silence();
       this.controls.reset();
@@ -202,7 +244,7 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     start() {
-      if (!this.game || this.help || this.board.open) return;
+      if (!this.game || this.help || this.board.open || !this.permission.allowed()) return;
       this.board.reset();
       this.audio.silence();
       this.audio.unlock();
@@ -247,7 +289,7 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     togglePause() {
-      if (this.help || !this.game) return;
+      if (this.help || !this.game || !this.permission.allowed()) return;
       this.controls.reset();
       this.audio.unlock();
       this.game.pause(this.game.status === "playing");
@@ -265,7 +307,7 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     toggleScores() {
-      if (!this.game || !this.config.highscore || !this.userId || this.help) return;
+      if (!this.game || !this.config.highscore || !this.userId || this.help || !this.permission.allowed()) return;
       if (this.game.status !== "title" && this.game.status !== "over") return;
       if (this.board.open) this.board.close();
       else this.board.show();
@@ -277,6 +319,7 @@ export function registerCard({ images, sounds, css, version }) {
     toggleHelp() {
       if (!this.game || this.board.open) return;
       if (this.game.status === "playing") this.togglePause();
+      if (!this.game) return;
       this.help = !this.help;
       if (this.help) this.updateDragTip();
       this.el("tips").scrollTop = 0;
@@ -392,8 +435,9 @@ export function registerCard({ images, sounds, css, version }) {
 
     animate(now) {
       this.frame = 0;
-      if (!this.isConnected || document.hidden || !this.game) return;
+      if (!this.isConnected || document.hidden || !this.game || !this.permission.allowed()) return;
       this.controls.poll();
+      if (!this.game) return;
       if (this.game.status !== "playing") {
         if (this.controls.currentPad) this.requestFrame();
         return;
@@ -408,6 +452,7 @@ export function registerCard({ images, sounds, css, version }) {
       }
       if (this.game.status === "over") {
         this.board.finish(this.game);
+        if (!this.game) return;
         this.controls.reset();
         this.update();
       } else if (input) this.draw(input);

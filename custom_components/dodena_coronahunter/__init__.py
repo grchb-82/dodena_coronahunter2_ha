@@ -1,8 +1,13 @@
-"""Gemeinsame Rangliste für die DODENA-CoronaHunter-Karte."""
+"""DODENA CoronaHunter mit benutzerbezogener Spielfreigabe."""
 
+from dataclasses import dataclass
+import json
+from pathlib import Path
 from typing import Any
 
-from homeassistant.components import websocket_api
+from homeassistant.components import frontend, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -13,21 +18,84 @@ try:
 except ImportError:  # Ältere HA-Versionen
     from voluptuous import Required
 
+from .access import PlayAccess
+from .const import DOMAIN, SCHEDULES, VERSION
 from .scores import Leaderboard
 
-DOMAIN = "dodena_coronahunter"
-CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+FRONTEND = Path(__file__).parent / "frontend"
+CARD = "dodena-coronahunter-card.js"
+
+
+@dataclass
+class Runtime:
+    board: Leaderboard
+    access: PlayAccess
+    media: dict
+
+
+def _load_media() -> dict:
+    return json.loads((FRONTEND / "media.json").read_text(encoding="utf-8"))
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Die Tabelle einmal laden und beide Befehle in HA registrieren."""
+    """Nur das Kartenmodul öffentlich registrieren. Die Medien erfordern Freigabe."""
     store = Store(hass, 1, DOMAIN + ".scores", private=True, atomic_writes=True)
     board = Leaderboard(store)
     await board.load()
-    hass.data[DOMAIN] = board
-    websocket_api.async_register_command(hass, subscribe)
-    websocket_api.async_register_command(hass, submit)
+    media = await hass.async_add_executor_job(_load_media)
+    hass.data[DOMAIN] = Runtime(board, PlayAccess(hass.loop), media)
+    for handler in (watch_access, get_media, subscribe, submit):
+        websocket_api.async_register_command(hass, handler)
+    url = f"/{DOMAIN}/{CARD}"
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(url, str(FRONTEND / CARD), False)
+    ])
+    frontend.add_extra_js_url(hass, f"{url}?v={VERSION}")
     return True
+
+
+async def _apply_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    hass.data[DOMAIN].access.configure(entry.options.get(SCHEDULES))
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await _apply_options(hass, entry)
+    entry.async_on_unload(entry.add_update_listener(_apply_options))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    hass.data[DOMAIN].access.configure(None)
+    return True
+
+
+@websocket_api.websocket_command({Required("type"): DOMAIN + "/access"})
+@callback
+def watch_access(hass, connection, msg):
+    """Übertrage nur den Freigabestatus des angemeldeten Kontos."""
+    msg_id = msg["id"]
+
+    @callback
+    def send(state):
+        connection.send_event(msg_id, state)
+
+    connection.send_result(msg_id)
+    connection.subscriptions[msg_id] = hass.data[DOMAIN].access.subscribe(connection.user.id, send)
+
+
+def _permitted(hass, connection, msg) -> bool:
+    if hass.data[DOMAIN].access.allowed(connection.user.id):
+        return True
+    connection.send_error(msg["id"], "play_locked", "Game access is currently locked")
+    return False
+
+
+@websocket_api.websocket_command({Required("type"): DOMAIN + "/media"})
+@callback
+def get_media(hass, connection, msg):
+    if _permitted(hass, connection, msg):
+        connection.send_result(msg["id"], hass.data[DOMAIN].media)
 
 
 @websocket_api.websocket_command({Required("type"): DOMAIN + "/subscribe"})
@@ -36,12 +104,15 @@ def subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Nur geöffnete Tabellen erhalten Aktualisierungen."""
-    board = hass.data[DOMAIN]
+    if not _permitted(hass, connection, msg):
+        return
+    board = hass.data[DOMAIN].board
     msg_id = msg["id"]
 
     @callback
     def send(rows: list[dict]) -> None:
-        connection.send_event(msg_id, rows)
+        if hass.data[DOMAIN].access.allowed(connection.user.id):
+            connection.send_event(msg_id, rows)
 
     connection.subscriptions[msg_id] = board.subscribe(send)
     connection.send_result(msg_id)
@@ -59,8 +130,10 @@ async def submit(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Die angemeldete HA-Sitzung bestimmt den Namen."""
+    if not _permitted(hass, connection, msg):
+        return
     try:
-        await hass.data[DOMAIN].submit(
+        await hass.data[DOMAIN].board.submit(
             msg["run_id"], connection.user.name, msg["score"], msg["level"]
         )
     except ValueError:

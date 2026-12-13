@@ -1,0 +1,92 @@
+{
+  "title": "DODENA CoronaHunter",
+  "config": {
+    "step": {
+      "user": {
+        "title": "DODENA CoronaHunter",
+        "description": "Wähle ein Konto für den ersten Wochenplan. Ohne Auswahl dürfen zunächst alle spielen. Weitere Konten richtest du später über „Konfigurieren“ ein.",
+        "data": {
+          "user_id": "HA-Benutzer"
+        }
+      },
+      "schedule": {
+        "title": "Schlafenszeiten für {name}",
+        "description": "Es gilt die Zeitzone von Home Assistant. Wähle den Tag, an dem die Sperre beginnt. Liegt das Ende vor dem Beginn, gilt die Sperre bis zum Folgetag. Gleiche Uhrzeiten sperren 24 Stunden. Eine Sperre beendet auch laufende Partien.",
+        "data": {
+          "mon_enabled": "Montag · Schlafenszeit aktiv",
+          "mon_start": "Montag · Beginn",
+          "mon_end": "Montag · Ende",
+          "tue_enabled": "Dienstag · Schlafenszeit aktiv",
+          "tue_start": "Dienstag · Beginn",
+          "tue_end": "Dienstag · Ende",
+          "wed_enabled": "Mittwoch · Schlafenszeit aktiv",
+          "wed_start": "Mittwoch · Beginn",
+          "wed_end": "Mittwoch · Ende",
+          "thu_enabled": "Donnerstag · Schlafenszeit aktiv",
+          "thu_start": "Donnerstag · Beginn",
+          "thu_end": "Donnerstag · Ende",
+          "fri_enabled": "Freitag · Schlafenszeit aktiv",
+          "fri_start": "Freitag · Beginn",
+          "fri_end": "Freitag · Ende",
+          "sat_enabled": "Samstag · Schlafenszeit aktiv",
+          "sat_start": "Samstag · Beginn",
+          "sat_end": "Samstag · Ende",
+          "sun_enabled": "Sonntag · Schlafenszeit aktiv",
+          "sun_start": "Sonntag · Beginn",
+          "sun_end": "Sonntag · Ende"
+        }
+      }
+    },
+    "error": {
+      "unknown_user": "Wähle ein aktives HA-Konto.",
+      "invalid_time": "Bitte prüfe die Uhrzeiten aller sieben Tage."
+    },
+    "abort": {
+      "already_configured": "CoronaHunter ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Schlafenszeiten verwalten",
+        "description": "Wähle ein Konto. ✓ kennzeichnet gespeicherte Wochenpläne. Konten ohne Plan haben keine zeitliche Einschränkung.",
+        "data": {
+          "user_id": "HA-Benutzer",
+          "remove": "Wochenplan für dieses Konto entfernen"
+        }
+      },
+      "schedule": {
+        "title": "Schlafenszeiten für {name}",
+        "description": "Es gilt die Zeitzone von Home Assistant. Wähle den Tag, an dem die Sperre beginnt. Liegt das Ende vor dem Beginn, gilt die Sperre bis zum Folgetag. Gleiche Uhrzeiten sperren 24 Stunden. Eine Sperre beendet auch laufende Partien.",
+        "data": {
+          "mon_enabled": "Montag · Schlafenszeit aktiv",
+          "mon_start": "Montag · Beginn",
+          "mon_end": "Montag · Ende",
+          "tue_enabled": "Dienstag · Schlafenszeit aktiv",
+          "tue_start": "Dienstag · Beginn",
+          "tue_end": "Dienstag · Ende",
+          "wed_enabled": "Mittwoch · Schlafenszeit aktiv",
+          "wed_start": "Mittwoch · Beginn",
+          "wed_end": "Mittwoch · Ende",
+          "thu_enabled": "Donnerstag · Schlafenszeit aktiv",
+          "thu_start": "Donnerstag · Beginn",
+          "thu_end": "Donnerstag · Ende",
+          "fri_enabled": "Freitag · Schlafenszeit aktiv",
+          "fri_start": "Freitag · Beginn",
+          "fri_end": "Freitag · Ende",
+          "sat_enabled": "Samstag · Schlafenszeit aktiv",
+          "sat_start": "Samstag · Beginn",
+          "sat_end": "Samstag · Ende",
+          "sun_enabled": "Sonntag · Schlafenszeit aktiv",
+          "sun_start": "Sonntag · Beginn",
+          "sun_end": "Sonntag · Ende"
+        }
+      }
+    },
+    "error": {
+      "unknown_user": "Wähle ein aktives HA-Konto.",
+      "invalid_time": "Bitte prüfe die Uhrzeiten aller sieben Tage.",
+      "no_plan": "Dieses Konto hat keinen Plan zum Entfernen."
+    }
+  }
+}

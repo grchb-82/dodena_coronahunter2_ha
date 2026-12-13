@@ -1,5 +1,4 @@
 """Bündelt die ES-Module und lokalen Medien ohne externe Build-Abhängigkeiten."""
-import argparse
 import base64
 import json
 from pathlib import Path
@@ -8,7 +7,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 META = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-MODULES = ("geometry", "game", "records", "leaderboard", "audio", "display", "view", "controls", "card")
+MODULES = ("geometry", "game", "records", "access", "leaderboard", "audio", "display", "view", "controls", "card")
 
 
 def read_module(name):
@@ -30,27 +29,29 @@ def assets(pattern):
     return encoded
 
 
-def build(offline):
+def build():
     version = META["version"]
     target = ROOT / "dist" / (META["name"] + ".js")
     target.parent.mkdir(exist_ok=True)
-    data = {"css": (SRC / "card.css").read_text(encoding="utf-8"), "version": version,
-            "images": assets("*.png"), "sounds": assets("*.mp3")}
-    assert target.name == json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))["filename"]
+    component = ROOT / "custom_components" / "dodena_coronahunter"
+    frontend = component / "frontend"
+    frontend.mkdir(exist_ok=True)
+    assert version == json.loads((component / "manifest.json").read_text(encoding="utf-8"))["version"]
+    images = assets("*.png")
+    sounds = assets("*.mp3")
+    # Nur die kleinen Symbole der Kartenoberfläche gehören ins öffentliche Modul.
+    icons = {name: data for name, data in images.items() if name == "virus" or name.startswith("pup_ammo")}
+    data = {"css": (SRC / "card.css").read_text(encoding="utf-8"), "version": version, "images": icons}
+    media = json.dumps({"images": images, "sounds": sounds}, separators=(",", ":"))
+    (frontend / "media.json").write_bytes(media.encode("utf-8"))
     body = "".join(read_module(name) for name in MODULES)
     bundle = (f'/*! DODENA CoronaHunter v{version} | Port von CoronaHunter 2 */\n'
               '(() => {\n"use strict";\n' + body + '\nregisterCard(' +
               json.dumps(data, ensure_ascii=False, indent=2) + ');\n})();\n')
     target.write_bytes(bundle.encode("utf-8"))
-    print(f"{target.name}  {len(data['images'])} PNG  {len(data['sounds'])} MP3")
-    if offline:
-        template = (ROOT / "tools" / "standalone.html").read_text(encoding="utf-8")
-        if "</script" in bundle.lower():
-            raise ValueError("Unerwartetes Skriptende")
-        offline.write_bytes(template.replace("/* BUNDLE */", bundle).encode("utf-8"))
+    (frontend / target.name).write_bytes(bundle.encode("utf-8"))
+    print(f"{target.name}  {len(images)} PNG  {len(sounds)} MP3")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--offline", type=Path, help="Zusätzliche, eigenständige HTML-Datei")
-    build(parser.parse_args().offline)
+    build()

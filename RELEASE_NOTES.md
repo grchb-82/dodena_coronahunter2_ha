@@ -1,23 +1,21 @@
-# DODENA CoronaHunter v0.1.3
+# DODENA CoronaHunter v0.1.4
 
-## Multitouch controls
+## Home Assistant integration
 
-Keep **Feuer** pressed while tapping **Schild** or holding **Boost**. You can steer at the same time. Each finger controls its own action. A quick tap on **Boost** now registers even between frames.
+Add **DODENA CoronaHunter** under **Settings → Devices & services → Add integration**. The integration registers the dashboard card automatically. Reload the dashboard and select **DODENA CoronaHunter** from the card picker.
 
-## Shared top 10
+## Individual weekly bedtimes
 
-Open **Top 10** on the title screen or after a game. The table shows each player’s Home Assistant display name, level and score. It ranks the ten highest-scoring completed games across devices connected to the same Home Assistant instance.
+Choose a Home Assistant account during setup. Use **Configure** to add another account, change a schedule or remove it. Each weekday has its own switch, start time and end time. The suggested hours are 20:00 to 07:00. Accounts without a schedule can play at any time.
 
-A player can hold multiple places. Earlier submissions win ties. Open tables update automatically when the ranking changes. If a submission fails, select **Top 10 · Erneut senden** before starting another game.
+Schedules use the Home Assistant time zone. Monday 20:00 to 07:00 ends on Tuesday morning. Matching start and end times lock play for 24 hours. An inactive day starts no new lock.
 
-## Installation
+Bedtime ends active and paused games. The title screen returns when play is allowed again. Home Assistant checks access before delivering game assets and accepting scores. Play requires a live connection and a valid permission from the integration.
 
-1. Update the dashboard card to v0.1.3. For a manual installation, copy `dist/dodena-coronahunter-card.js` to `/config/www/` and update the existing JavaScript module URL to `/local/dodena-coronahunter-card.js?v=0.1.3`.
-2. To enable the shared table, copy `custom_components/dodena_coronahunter/` into `/config/custom_components/dodena_coronahunter/`. This step also applies to HACS dashboard installations.
-3. Add the following top-level entry to `configuration.yaml`, restart Home Assistant and reload the dashboard on each device.
+## Installation and migration
 
-```yaml
-dodena_coronahunter:
-```
+1. Remove any previous CoronaHunter dashboard resource and the old standalone JavaScript file. Remove the old `dodena_coronahunter:` entry from `configuration.yaml` if present.
+2. Install the repository through HACS as an **Integration** or copy the complete `custom_components/dodena_coronahunter` folder to `/config/custom_components/`.
+3. Restart Home Assistant, add the integration and configure the intended accounts. Reload all devices. The dashboard card type is `custom:dodena-coronahunter-card`.
 
-With the integration enabled, signed-in users of this Home Assistant instance can see the names, levels and scores on the leaderboard. Set `highscore: false` on a card to disable its high scores and leaderboard submissions.
+Use individual accounts without permission to edit the integration. Previously downloaded offline copies run independently and must be removed from devices where bedtime rules should apply.

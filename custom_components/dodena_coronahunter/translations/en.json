@@ -1,0 +1,92 @@
+{
+  "title": "DODENA CoronaHunter",
+  "config": {
+    "step": {
+      "user": {
+        "title": "DODENA CoronaHunter",
+        "description": "Choose an account for the first schedule. Leave it blank to allow everyone to play initially. Add further accounts later under Configure.",
+        "data": {
+          "user_id": "Home Assistant user"
+        }
+      },
+      "schedule": {
+        "title": "Bedtimes for {name}",
+        "description": "Times use the Home Assistant time zone. Each day sets the start of a lock. An earlier end time means the following day. Equal times lock for 24 hours. Bedtime ends active games.",
+        "data": {
+          "mon_enabled": "Monday · Enable bedtime",
+          "mon_start": "Monday · Start",
+          "mon_end": "Monday · End",
+          "tue_enabled": "Tuesday · Enable bedtime",
+          "tue_start": "Tuesday · Start",
+          "tue_end": "Tuesday · End",
+          "wed_enabled": "Wednesday · Enable bedtime",
+          "wed_start": "Wednesday · Start",
+          "wed_end": "Wednesday · End",
+          "thu_enabled": "Thursday · Enable bedtime",
+          "thu_start": "Thursday · Start",
+          "thu_end": "Thursday · End",
+          "fri_enabled": "Friday · Enable bedtime",
+          "fri_start": "Friday · Start",
+          "fri_end": "Friday · End",
+          "sat_enabled": "Saturday · Enable bedtime",
+          "sat_start": "Saturday · Start",
+          "sat_end": "Saturday · End",
+          "sun_enabled": "Sunday · Enable bedtime",
+          "sun_start": "Sunday · Start",
+          "sun_end": "Sunday · End"
+        }
+      }
+    },
+    "error": {
+      "unknown_user": "Choose an active HA account.",
+      "invalid_time": "Check the times for all seven days."
+    },
+    "abort": {
+      "already_configured": "CoronaHunter is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Manage bedtimes",
+        "description": "Choose an account. ✓ indicates a saved weekly schedule. Accounts without a schedule have no time restrictions.",
+        "data": {
+          "user_id": "Home Assistant user",
+          "remove": "Remove this account’s weekly schedule"
+        }
+      },
+      "schedule": {
+        "title": "Bedtimes for {name}",
+        "description": "Times use the Home Assistant time zone. Each day sets the start of a lock. An earlier end time means the following day. Equal times lock for 24 hours. Bedtime ends active games.",
+        "data": {
+          "mon_enabled": "Monday · Enable bedtime",
+          "mon_start": "Monday · Start",
+          "mon_end": "Monday · End",
+          "tue_enabled": "Tuesday · Enable bedtime",
+          "tue_start": "Tuesday · Start",
+          "tue_end": "Tuesday · End",
+          "wed_enabled": "Wednesday · Enable bedtime",
+          "wed_start": "Wednesday · Start",
+          "wed_end": "Wednesday · End",
+          "thu_enabled": "Thursday · Enable bedtime",
+          "thu_start": "Thursday · Start",
+          "thu_end": "Thursday · End",
+          "fri_enabled": "Friday · Enable bedtime",
+          "fri_start": "Friday · Start",
+          "fri_end": "Friday · End",
+          "sat_enabled": "Saturday · Enable bedtime",
+          "sat_start": "Saturday · Start",
+          "sat_end": "Saturday · End",
+          "sun_enabled": "Sunday · Enable bedtime",
+          "sun_start": "Sunday · Start",
+          "sun_end": "Sunday · End"
+        }
+      }
+    },
+    "error": {
+      "unknown_user": "Choose an active HA account.",
+      "invalid_time": "Check the times for all seven days.",
+      "no_plan": "This account has no schedule to remove."
+    }
+  }
+}
