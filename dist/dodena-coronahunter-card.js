@@ -1,4 +1,4 @@
-/*! DODENA CoronaHunter v0.1.2 | Port von CoronaHunter 2 */
+/*! DODENA CoronaHunter v0.1.3 | Port von CoronaHunter 2 */
 (() => {
 "use strict";
 
@@ -441,6 +441,131 @@ class Records {
   }
 }
 
+// ----- leaderboard.mjs -----
+const SCORE_DOMAIN = "dodena_coronahunter";
+
+function newRunId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function validRow(row) {
+  return typeof row?.name === "string" && row.name.trim() && Array.from(row.name).length <= 64 &&
+    Number.isInteger(row.score) && row.score >= 0 && row.score <= 999999999 &&
+    Number.isInteger(row.level) && row.level >= 1 && row.level <= 9999;
+}
+
+// Die Rangfolge und der Spielername kommen ausschließlich von Home Assistant.
+class Leaderboard {
+  constructor(card) {
+    this.card = card;
+    this.watch = null;
+    this.result = null;
+  }
+
+  get open() { return Boolean(this.watch); }
+
+  get available() {
+    return this.card.config.highscore && Boolean(this.hass?.user?.id) &&
+      this.hass.config?.components?.includes?.(SCORE_DOMAIN) &&
+      typeof this.hass.callWS === "function" &&
+      typeof this.hass.connection?.subscribeMessage === "function";
+  }
+
+  bind(hass) {
+    const wasAvailable = this.available;
+    const changed = this.hass?.user?.id !== hass?.user?.id;
+    const reconnect = this.hass?.connection !== hass?.connection;
+    this.hass = hass;
+    if (changed) this.reset();
+    if (this.open && (reconnect || wasAvailable !== this.available)) this.show();
+  }
+
+  reset() {
+    this.close();
+    this.result = null;
+    this.card.el("retryScore").hidden = true;
+  }
+
+  finish(game) {
+    if (!this.available || this.result) return;
+    this.result = { score: game.score, level: game.level };
+    this.save();
+  }
+
+  async save() {
+    const result = this.result;
+    if (!result || result.saving || result.saved || !this.available) return;
+    result.saving = true;
+    const retry = this.card.el("retryScore");
+    retry.hidden = true;
+    try {
+      // Bei einem erneuten Versuch dieselbe Partie nie zweimal werten.
+      result.id ??= newRunId();
+      await this.hass.callWS({
+        type: "dodena_coronahunter/submit", run_id: result.id, score: result.score, level: result.level
+      });
+      result.saved = true;
+    } catch {
+      if (this.result === result) retry.hidden = false;
+    } finally {
+      result.saving = false;
+    }
+  }
+
+  async show() {
+    this.close();
+    const watch = {};
+    this.watch = watch;
+    const panel = this.card.el("scores");
+    panel.hidden = false;
+    panel.scrollTop = 0;
+    this.render([], "Rangliste wird geladen …");
+    if (!this.available) {
+      this.render([], "Für die gemeinsame Top 10 muss die Integration DODENA CoronaHunter in Home Assistant eingerichtet sein.");
+      return;
+    }
+    try {
+      const stop = await this.hass.connection.subscribeMessage(rows => {
+        if (this.watch !== watch) return;
+        if (!Array.isArray(rows) || rows.length > 10 || !rows.every(validRow)) {
+          this.render([], "Die Rangliste ist ungültig.");
+          return;
+        }
+        this.render(rows, rows.length ? "" : "Noch keine Partien. Spiele eine Runde bis zum Ende.");
+      }, { type: "dodena_coronahunter/subscribe" });
+      if (this.watch === watch) watch.stop = stop;
+      else await stop();
+    } catch {
+      if (this.watch === watch) this.render([], "Verbindung zur Rangliste fehlgeschlagen. Öffne sie erneut.");
+    }
+  }
+
+  close() {
+    const watch = this.watch;
+    if (!watch) return;
+    this.watch = null;
+    this.card.el("scores").hidden = true;
+    this.render([], "");
+    if (watch.stop) Promise.resolve().then(watch.stop).catch(() => {});
+  }
+
+  render(rows, message) {
+    const card = this.card;
+    card.el("scoreStatus").textContent = message;
+    card.el("scoreStatus").hidden = !message;
+    card.el("scoreTable").hidden = !rows.length;
+    for (let i = 0; i < 10; i++) {
+      const row = rows[i];
+      card.el("rank" + i).hidden = !row;
+      const name = card.el("player" + i);
+      name.title = name.textContent = row?.name ?? "";
+      card.el("level" + i).textContent = row ? String(row.level) : "";
+      card.el("points" + i).textContent = row ? String(row.score) : "";
+    }
+  }
+}
+
 // ----- audio.mjs -----
 // Erst eine Nutzereingabe aktiviert Web Audio. Kurze Signale und Schleifen
 // werden bei Bedarf dekodiert und nur für die Lebenszeit dieser Karte gehalten.
@@ -676,6 +801,9 @@ function view(version, images) {
     "Verstärkung · 10 Schaden", "Schwerer Treffer · 12 Schaden", "20 Energiepunkte"];
   const itemRows = items.map((name, i) =>
     '<img alt="" src="data:image/png;base64,' + images["pup_ammo" + (i + 1)] + '"><span>' + name + '</span>').join("");
+  const ranks = Array.from({ length: 10 }, (_, i) => `<tr id="rank${i}" hidden>
+    <th scope="row">${i + 1}</th><td id="player${i}" dir="auto"></td>
+    <td id="level${i}"></td><td id="points${i}"></td></tr>`).join("");
   // Ausschließlich statische Texte und die eingebetteten, geprüften Bilddaten.
   return `
     <ha-card>
@@ -697,6 +825,19 @@ function view(version, images) {
             <canvas width="256" height="224" tabindex="0" aria-label="CoronaHunter 2 · Spiel starten mit Leertaste"></canvas>
             <div id="loading" role="status">Spiel wird geladen …</div>
             <div id="notice" class="meta" hidden></div>
+            <button id="retryScore" hidden>Top 10 · Erneut senden</button>
+            <div id="scores" class="overlay" role="region" tabindex="0" aria-labelledby="scoreTitle" hidden>
+              <div class="bar">
+                <div><h2 id="scoreTitle">Top 10</h2><small>Beste Partien · Home Assistant</small></div>
+                ${button("closeScores", "Rangliste schließen", "close")}
+              </div>
+              <p id="scoreStatus" role="status"></p>
+              <table id="scoreTable" aria-labelledby="scoreTitle" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Spieler</th>
+                  <th scope="col">Level</th><th scope="col">Punkte</th></tr></thead>
+                <tbody>${ranks}</tbody>
+              </table>
+            </div>
             <div id="menu" class="overlay" hidden>
               <div class="panel">
                 <h2>Pause</h2>
@@ -721,6 +862,7 @@ function view(version, images) {
           <footer>
             <div class="ready">
               <div class="record">${icon("trophy")}<span id="recordLabel">BESTWERT<strong id="best">000000</strong></span></div>
+              <button id="ranking" aria-controls="scores" aria-expanded="false" hidden>${icon("trophy")}Top 10</button>
               <button id="start" class="primary" disabled>${icon("play")}<span>Spiel starten</span></button>
             </div>
             <div class="actions" hidden>
@@ -739,6 +881,15 @@ function view(version, images) {
 // ----- controls.mjs -----
 const PLAY_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight",
   "ArrowUp", "ArrowDown", "Space", "ControlLeft", "AltLeft", "ShiftLeft", "ShiftRight"]);
+
+function capturePointer(element, id) {
+  try { element.setPointerCapture?.(id); }
+  catch { /* Bei fehlender Unterstützung übernimmt das Fenster die Freigabe. */ }
+}
+
+function primaryButton(event) {
+  return event.button === 0 || (event.pointerType === "touch" && event.button === -1);
+}
 
 class Controls {
   constructor(card) {
@@ -772,12 +923,12 @@ class Controls {
       if (this.queuedByMouse) this.fireUntil = -1;
     });
     listen(canvas, "pointerdown", e => {
-      if (e.button !== 0 || !card.game || this.drag) return;
+      if (!primaryButton(e) || !card.game || this.drag) return;
       if (card.game.status !== "playing") return;
       e.preventDefault();
       card.focusGame();
       card.audio.unlock();
-      canvas.setPointerCapture(e.pointerId);
+      capturePointer(canvas, e.pointerId);
       const p = card.game.player;
       const mouse = e.pointerType === "mouse" && !e.sourceCapabilities?.firesTouchEvents && this.mouseOnly;
       this.drag = { id: e.pointerId, mouse, fromX: e.clientX, fromY: e.clientY,
@@ -792,22 +943,28 @@ class Controls {
       d.target.x = clamp(d.x + (e.clientX - d.fromX) * WIDTH / rect.width, 0, WIDTH - 32);
       d.target.y = clamp(d.y + (e.clientY - d.fromY) * HEIGHT / rect.height, TOP, HEIGHT - 18);
     });
-    for (const action of ["boost", "fire"]) {
+    for (const action of ["shield", "boost", "fire"]) {
       const button = card.el(action);
+      listen(button, "contextmenu", e => e.preventDefault());
       listen(button, "pointerdown", e => {
-        if (e.button !== 0 || card.game?.status !== "playing") return;
+        if (!primaryButton(e) || button.disabled || card.game?.status !== "playing") return;
         e.preventDefault();
-        card.focusGame();
-        card.audio.unlock();
-        button.setPointerCapture(e.pointerId);
-        this.holds.set(e.pointerId, action);
-        if (action === "fire") this.queueFire();
+        capturePointer(button, e.pointerId);
+        this.hold(action, e.pointerId);
+      });
+      // Manche WebViews melden weitere Finger nur als Touch-Ereignisse.
+      listen(button, "touchstart", e => {
+        if (button.disabled || card.game?.status !== "playing") return;
+        e.preventDefault();
+        for (const touch of Array.from(e.changedTouches)) {
+          if (touch.target && !button.contains(touch.target)) continue;
+          this.hold(action, "touch:" + touch.identifier);
+        }
       });
       listen(button, "click", e => {
-        if (e.detail !== 0 || card.game?.status !== "playing") return;
-        if (action === "fire") this.queueFire();
-        else this.boostUntil = card.game.tick + 18;
-        card.focusGame();
+        // Physische Kontakte wurden bereits beim Aufsetzen verarbeitet.
+        if (e.detail !== 0 || e.pointerType || button.disabled || card.game?.status !== "playing") return;
+        this.activate(action, true);
       });
     }
     const release = e => {
@@ -818,8 +975,35 @@ class Controls {
     };
     for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
       listen(card.shadowRoot, event, release);
+      if (event !== "lostpointercapture") listen(window, event, release);
     }
+    const releaseTouches = e => {
+      for (const touch of Array.from(e.changedTouches)) this.holds.delete("touch:" + touch.identifier);
+    };
+    for (const event of ["touchend", "touchcancel"]) listen(card.shadowRoot, event, releaseTouches);
     listen(canvas, "contextmenu", e => e.preventDefault());
+  }
+
+  hold(action, id) {
+    // Pro Taste genau eine Ereignisquelle verwenden. Dieselbe Berührung
+    // kann sowohl pointerdown als auch touchstart auslösen.
+    let held = false;
+    for (const [otherId, otherAction] of this.holds) {
+      if (otherAction !== action) continue;
+      if (typeof otherId !== typeof id) return;
+      held = true;
+    }
+    this.holds.set(id, action);
+    if (!held) this.activate(action);
+  }
+
+  activate(action, keyboard = false) {
+    const card = this.card;
+    if (card.shadowRoot.activeElement !== card.canvas) card.focusGame();
+    card.audio.unlock();
+    if (action === "shield") card.game.toggleShield();
+    if (action === "fire") this.queueFire();
+    if (action === "boost") this.boostUntil = card.game.tick + (keyboard ? 18 : 1);
   }
 
   get mouseOnly() {
@@ -856,13 +1040,14 @@ class Controls {
       e.stopPropagation();
       e.preventDefault();
       if (e.repeat) return;
-      if (card.help) card.toggleHelp();
+      if (card.board.open) card.toggleScores();
+      else if (card.help) card.toggleHelp();
       else if (game.status === "playing" || game.status === "paused") card.togglePause();
       else if (card.big) card.toggleFull();
       else if (game.status === "over") card.title();
       return;
     }
-    if (card.help) return;
+    if (card.help || card.board.open) return;
     if ((e.code === "Enter" || e.code === "Space") && game.status !== "playing") {
       e.stopPropagation();
       e.preventDefault();
@@ -881,7 +1066,7 @@ class Controls {
 
   poll() {
     const card = this.card;
-    if (!card.config.gamepad || !card.shadowRoot.activeElement || card.help) return;
+    if (!card.config.gamepad || !card.shadowRoot.activeElement || card.help || card.board.open) return;
     let pad;
     try { pad = Array.from(navigator.getGamepads?.() || []).find(p => p?.connected); }
     catch { /* Nicht jede WebView unterstützt die Gamepad-API. */ }
@@ -936,7 +1121,7 @@ class Controls {
 const TAG = "dodena-coronahunter-card";
 const DEFAULTS = { sound: true, highscore: true, fullscreen: true, autofire: true, gamepad: true };
 const LABELS = {
-  sound: "Ton beim Start", highscore: "Bestwert lokal speichern und anzeigen",
+  sound: "Ton beim Start", highscore: "Bestwert und gemeinsame Top 10 aktivieren",
   fullscreen: "Vollbildtaste anzeigen", autofire: "Maus-Autofeuer auf Geräten ohne Touchscreen",
   gamepad: "Gamepad unterstützen"
 };
@@ -975,6 +1160,7 @@ function registerCard({ images, sounds, css, version }) {
       this.records = new Records(this.userId);
       this.audio = new AudioBank(sounds);
       this.controls = new Controls(this);
+      this.board = new Leaderboard(this);
       this.help = false;
       this.big = false;
       this.visible = true;
@@ -994,8 +1180,9 @@ function registerCard({ images, sounds, css, version }) {
     el(id) { return this.shadowRoot.getElementById(id); }
 
     set hass(hass) {
-      const user = hass?.user?.id;
-      if (typeof user !== "string" || user === this.userId) return;
+      this.board.bind(hass);
+      const user = typeof hass?.user?.id === "string" ? hass.user.id : "";
+      if (user === this.userId) return;
       this.userId = user;
       this.records = new Records(user);
       if (this.game) this.title(false);
@@ -1038,11 +1225,6 @@ function registerCard({ images, sounds, css, version }) {
       click("quit", () => this.title());
       click("pause", () => this.togglePause());
       click("resume", () => this.togglePause());
-      click("shield", () => {
-        this.focusGame();
-        this.audio.unlock();
-        this.game?.toggleShield();
-      });
       click("sound", () => {
         this.audio.enabled = !this.audio.enabled;
         if (this.audio.enabled) this.audio.unlock();
@@ -1050,6 +1232,9 @@ function registerCard({ images, sounds, css, version }) {
         this.audioButton();
         this.focusGame();
       });
+      click("ranking", () => this.toggleScores());
+      click("closeScores", () => this.toggleScores());
+      click("retryScore", () => this.board.save());
       click("help", () => this.toggleHelp());
       click("close", () => this.toggleHelp());
       click("full", () => this.toggleFull());
@@ -1099,6 +1284,7 @@ function registerCard({ images, sounds, css, version }) {
     }
 
     disconnectedCallback() {
+      this.board.close();
       this.listeners?.abort();
       this.listeners = null;
       this.observer?.disconnect();
@@ -1113,6 +1299,7 @@ function registerCard({ images, sounds, css, version }) {
     }
 
     title(focus = true) {
+      this.board.reset();
       this.audio.silence();
       this.controls.reset();
       this.help = false;
@@ -1126,7 +1313,8 @@ function registerCard({ images, sounds, css, version }) {
     }
 
     start() {
-      if (!this.game || this.help) return;
+      if (!this.game || this.help || this.board.open) return;
+      this.board.reset();
       this.audio.silence();
       this.audio.unlock();
       this.controls.reset();
@@ -1163,7 +1351,8 @@ function registerCard({ images, sounds, css, version }) {
 
     focusGame() {
       if (!this.isConnected) return;
-      const target = this.help ? this.el("close") : this.game?.status === "paused" ? this.el("resume") : this.canvas;
+      const target = this.board.open ? this.el("closeScores") :
+        this.help ? this.el("close") : this.game?.status === "paused" ? this.el("resume") : this.canvas;
       target.focus({ preventScroll: true });
       this.requestFrame();
     }
@@ -1180,14 +1369,24 @@ function registerCard({ images, sounds, css, version }) {
 
     updateDragTip() {
       this.el("dragTip").textContent =
-        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
+        "Ziehe mit einem Finger, um zu steuern. Halte „Feuer“ für Dauerfeuer. Du kannst dabei mit weiteren Fingern den Schild antippen und „Boost“ gedrückt halten. " +
         (this.config.autofire && this.controls.mouseOnly
           ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
           : "Auf diesem Gerät dient das Spielfeld nur zum Steuern.");
     }
 
+    toggleScores() {
+      if (!this.game || !this.config.highscore || !this.userId || this.help) return;
+      if (this.game.status !== "title" && this.game.status !== "over") return;
+      if (this.board.open) this.board.close();
+      else this.board.show();
+      this.update();
+      if (this.board.open) this.focusGame();
+      else this.el("ranking").focus({ preventScroll: true });
+    }
+
     toggleHelp() {
-      if (!this.game) return;
+      if (!this.game || this.board.open) return;
       if (this.game.status === "playing") this.togglePause();
       this.help = !this.help;
       if (this.help) this.updateDragTip();
@@ -1261,7 +1460,11 @@ function registerCard({ images, sounds, css, version }) {
       this.el("best").textContent = String(g.best).padStart(6, "0");
       if (paused) this.el("summary").textContent = "Level " + g.level + " · " + g.score + " Punkte";
       this.el("start").querySelector("span").textContent = over ? "Noch einmal" : "Spiel starten";
-      this.el("start").disabled = this.help;
+      this.el("ranking").hidden = !this.userId || !this.config.highscore;
+      this.el("ranking").disabled = this.help;
+      this.el("ranking").setAttribute("aria-expanded", String(this.board.open));
+      this.el("help").disabled = this.board.open;
+      this.el("start").disabled = this.help || this.board.open;
       this.el("announce").textContent = over ? "Spiel vorbei. " + g.score + " Punkte." :
         paused ? "Pause" : active ? "Spiel läuft" : "Titelbild";
       this.canvas.setAttribute("aria-label", active ? "Spielfeld · P für Pause" :
@@ -1293,7 +1496,7 @@ function registerCard({ images, sounds, css, version }) {
 
     requestFrame() {
       if (!this.isConnected || this.frame || !this.game || document.hidden || (!this.visible && !this.big)) return;
-      if (this.game.status === "playing" || (this.config.gamepad && this.shadowRoot.activeElement && !this.help)) {
+      if (this.game.status === "playing" || (this.config.gamepad && this.shadowRoot.activeElement && !this.help && !this.board.open)) {
         this.frame = requestAnimationFrame(this.drawFrame);
       }
     }
@@ -1315,6 +1518,7 @@ function registerCard({ images, sounds, css, version }) {
         this.elapsed -= STEP;
       }
       if (this.game.status === "over") {
+        this.board.finish(this.game);
         this.controls.reset();
         this.update();
       } else if (input) this.draw(input);
@@ -1333,8 +1537,8 @@ function registerCard({ images, sounds, css, version }) {
 }
 
 registerCard({
-  "css": ":host {\n  display:block;\n  min-width:0;\n  color-scheme:dark;\n  --ch-ink:#f6f7fb;\n  --ch-muted:#adbbcf;\n  --ch-mint:#74efda;\n  --ch-bg:#111925;\n  --ch-panel:#1d293b;\n  --ch-border:#344257;\n  --ch-mono:ui-monospace,\"SFMono-Regular\",Consolas,\"Liberation Mono\",monospace;\n}\n*, *::before, *::after { box-sizing:border-box }\n[hidden] { display:none !important }\nha-card {\n  display:block;\n  background:var(--ch-bg);\n  border:1px solid var(--ch-border);\n  color:var(--ch-ink);\n  border-radius:var(--ha-card-border-radius,17px);\n  overflow:hidden;\n}\n.shell {\n  font:500 14px/1.35 system-ui,sans-serif;\n  container-type:inline-size;\n  background:var(--ch-bg);\n  color:var(--ch-ink);\n  user-select:none;\n  -webkit-user-select:none;\n  -webkit-tap-highlight-color:transparent;\n}\n.console { width:100%; max-width:768px; margin:auto }\nheader, footer, .brand, .tools, .actions, .ready, .record, button, .meta {\n  display:flex;\n  align-items:center;\n}\nheader, footer { padding:0 12px; justify-content:space-between; gap:6px }\nheader { height:54px }\n.brand { min-width:0; gap:9px }\n.brand img { width:28px; height:28px; image-rendering:pixelated }\n.brand b { display:block; font:900 15px/1.2 var(--ch-mono); letter-spacing:2px }\n.brand small { display:block; color:var(--ch-muted); font:600 10px/1.3 var(--ch-mono); letter-spacing:.5px }\n.tools { gap:3px }\nbutton {\n  background:var(--ch-panel); border:1px solid var(--ch-border);\n  color:var(--ch-ink); padding:0 12px; height:44px;\n  min-width:0; justify-content:center; gap:7px; cursor:pointer;\n  font:700 14px/1.1 system-ui,sans-serif;\n  border-radius:10px; white-space:nowrap; touch-action:manipulation;\n}\nbutton svg, .record svg { width:20px; height:20px; flex-shrink:0 }\n.tools button { background:transparent; color:#d5deec; width:38px; height:40px; padding:0; border:0 }\n.tools #pause { color:var(--ch-mint) }\nbutton.primary { color:#0a2527; background:var(--ch-mint); border-color:#97f7e7; box-shadow:inset 0 -3px #39bbab }\nbutton:focus-visible, canvas:focus-visible { outline:2px solid #fff; outline-offset:-3px }\n@media(hover:hover) {\n  button:hover { filter:brightness(1.12) }\n  .tools button:hover { color:white; background:var(--ch-border) }\n}\nbutton:active, button.held { transform:translateY(1px); filter:brightness(.85) }\nbutton:disabled { opacity:.45; cursor:default }\n.stage { position:relative; width:100%; isolation:isolate; overflow:hidden; background:#0b0f18; border-radius:6px }\ncanvas { display:block; width:100%; height:auto; aspect-ratio:8/7; image-rendering:pixelated; cursor:pointer; outline:none }\n.playing canvas { touch-action:none; cursor:crosshair }\n.meta {\n  position:absolute; bottom:9px; left:50%; transform:translateX(-50%);\n  background:#101a2eee; color:white; font:700 13px var(--ch-mono);\n  padding:7px 12px; border-radius:6px; white-space:nowrap; pointer-events:none;\n}\n.overlay {\n  position:absolute; inset:0; z-index:2; background:#0c1323d9;\n  display:flex; flex-direction:column; padding:14px; align-items:center;\n  text-align:center; overflow:auto; overscroll-behavior:contain;\n}\n.panel { width:min(240px,95%); display:grid; gap:8px; margin:auto }\nh2 { margin:0; font-size:clamp(20px,6cqw,28px); letter-spacing:-.7px }\n#summary { font:600 13px var(--ch-mono); color:var(--ch-mint); margin:0 0 8px }\n#tips { background:#0d1524f7; padding:0; text-align:left }\n#tips article { width:min(100%,520px); margin:auto; padding:0 17px 18px; font-size:14px; line-height:1.55 }\n#tips .bar { position:sticky; top:0; background:#0e1625; padding:9px 0; display:flex; align-items:center; justify-content:space-between }\n.bar button { width:36px; height:36px; padding:0 }\n#tips p { margin:6px 0 12px; color:#d6e0ee }\n#tips b { color:var(--ch-mint) }\n#tips .items { display:grid; grid-template-columns:24px 1fr; align-items:center; gap:8px 10px; margin-top:10px }\n.items img { width:24px; height:24px; image-rendering:pixelated }\nfooter { height:70px }\n.ready, .actions { width:100%; gap:9px }\n.record { gap:9px; padding:0 6px; flex:1 }\n.record svg { color:#ffcb68; width:23px; height:23px }\n.record span { font:700 10px/1.4 var(--ch-mono); color:var(--ch-muted); letter-spacing:1.2px }\n#best { display:block; color:var(--ch-ink); font:800 19px/1.1 var(--ch-mono); letter-spacing:1px }\n#start { flex:1.25; min-width:48% }\n.actions button { flex:1; padding:0 6px; touch-action:none }\n.actions .primary { flex:1.15 }\n.actions button[aria-pressed=true]:not(.primary) { color:var(--ch-mint); border-color:currentColor; background:#103a40 }\n#loading { position:absolute; inset:0; background:var(--ch-bg); display:grid; place-items:center; padding:20px }\n.live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }\ndialog { border:0; padding:0; margin:0; max-width:none; max-height:none; height:100%; width:100%; background:#090e18 }\ndialog::backdrop { background:#090e18 }\n.shell.big {\n  position:fixed; inset:0; display:flex; align-items:center; justify-content:center;\n  width:100%; height:100%; z-index:10000; background:#090e18;\n  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);\n  container-type:size;\n}\n.big .console {\n  width:min(100%,calc((100vh - 124px)*8/7));\n  width:min(100cqw,calc((100cqh - 124px)*8/7));\n  max-width:none;\n}\n.big .console header, .big .console footer { padding:0 4px }\n@container (max-width:365px) {\n  header, footer { padding:0 8px }\n  .brand { gap:6px }\n  .tools { gap:0 }\n  .tools button { width:34px }\n  .actions { gap:6px }\n  .actions button { gap:5px; font-size:13px }\n  .record { padding:0 3px; gap:6px }\n  #start { font-size:13px; padding:0 6px }\n}\n@container (max-width:299px) {\n  .brand img, .record svg, .actions svg { display:none }\n  .tools button { width:30px }\n  .panel { gap:5px }\n  .panel button { height:32px }\n  #summary { margin:0 }\n}\n@media (orientation:landscape) and (max-height:560px) {\n  .big .console { display:grid; grid-template-columns:64px minmax(0,1fr) 100px; align-items:center; width:min(100%,calc(100vh * 8 / 7 + 164px)); width:min(100cqw,calc(100cqh * 8 / 7 + 164px)) }\n  .big .console header,.big .console footer,.big .tools,.big .ready,.big .actions { flex-direction:column; justify-content:center; height:auto }\n  .big .brand b,.big .brand small,.big .record svg { display:none }\n  .big .brand img { display:block; margin-bottom:8px }\n  .big .record { padding:0; margin-bottom:10px }\n  .big .actions button,.big #start { flex:auto; width:100%; height:58px; flex-direction:column; font-size:12px; padding:0; gap:3px }\n  .big .actions { gap:14px }\n}\n",
-  "version": "0.1.2",
+  "css": ":host {\n  display:block;\n  min-width:0;\n  color-scheme:dark;\n  --ch-ink:#f6f7fb;\n  --ch-muted:#adbbcf;\n  --ch-mint:#74efda;\n  --ch-bg:#111925;\n  --ch-panel:#1d293b;\n  --ch-border:#344257;\n  --ch-mono:ui-monospace,\"SFMono-Regular\",Consolas,\"Liberation Mono\",monospace;\n}\n*, *::before, *::after { box-sizing:border-box }\n[hidden] { display:none !important }\nha-card {\n  display:block;\n  background:var(--ch-bg);\n  border:1px solid var(--ch-border);\n  color:var(--ch-ink);\n  border-radius:var(--ha-card-border-radius,17px);\n  overflow:hidden;\n}\n.shell {\n  font:500 14px/1.35 system-ui,sans-serif;\n  container-type:inline-size;\n  background:var(--ch-bg);\n  color:var(--ch-ink);\n  user-select:none;\n  -webkit-user-select:none;\n  -webkit-tap-highlight-color:transparent;\n}\n.console { width:100%; max-width:768px; margin:auto }\nheader, footer, .brand, .tools, .actions, .ready, .record, button, .meta {\n  display:flex;\n  align-items:center;\n}\nheader, footer { padding:0 12px; justify-content:space-between; gap:6px }\nheader { height:54px }\n.brand { min-width:0; gap:9px }\n.brand img { width:28px; height:28px; image-rendering:pixelated }\n.brand b { display:block; font:900 15px/1.2 var(--ch-mono); letter-spacing:2px }\n.brand small { display:block; color:var(--ch-muted); font:600 10px/1.3 var(--ch-mono); letter-spacing:.5px }\n.tools { gap:3px }\nbutton {\n  background:var(--ch-panel); border:1px solid var(--ch-border);\n  color:var(--ch-ink); padding:0 12px; height:44px;\n  min-width:0; justify-content:center; gap:7px; cursor:pointer;\n  font:700 14px/1.1 system-ui,sans-serif;\n  border-radius:10px; white-space:nowrap; touch-action:manipulation;\n}\nbutton svg, .record svg { width:20px; height:20px; flex-shrink:0 }\n.tools button { background:transparent; color:#d5deec; width:38px; height:40px; padding:0; border:0 }\n.tools #pause { color:var(--ch-mint) }\nbutton.primary { color:#0a2527; background:var(--ch-mint); border-color:#97f7e7; box-shadow:inset 0 -3px #39bbab }\nbutton:focus-visible, canvas:focus-visible { outline:2px solid #fff; outline-offset:-3px }\n@media(hover:hover) {\n  button:hover { filter:brightness(1.12) }\n  .tools button:hover { color:white; background:var(--ch-border) }\n}\nbutton:active, button.held { transform:translateY(1px); filter:brightness(.85) }\nbutton:disabled { opacity:.45; cursor:default }\n.stage { position:relative; width:100%; isolation:isolate; overflow:hidden; background:#0b0f18; border-radius:6px }\ncanvas { display:block; width:100%; height:auto; aspect-ratio:8/7; image-rendering:pixelated; cursor:pointer; outline:none }\n.playing canvas { touch-action:none; cursor:crosshair }\n.meta {\n  position:absolute; bottom:9px; left:50%; transform:translateX(-50%);\n  background:#101a2eee; color:white; font:700 13px var(--ch-mono);\n  padding:7px 12px; border-radius:6px; white-space:nowrap; pointer-events:none;\n}\n.overlay {\n  position:absolute; inset:0; z-index:2; background:#0c1323d9;\n  display:flex; flex-direction:column; padding:14px; align-items:center;\n  text-align:center; overflow:auto; overscroll-behavior:contain;\n}\n.panel { width:min(240px,95%); display:grid; gap:8px; margin:auto }\nh2 { margin:0; font-size:clamp(20px,6cqw,28px); letter-spacing:-.7px }\n#summary { font:600 13px var(--ch-mono); color:var(--ch-mint); margin:0 0 8px }\n#tips { background:#0d1524f7; padding:0; text-align:left }\n#tips article { width:min(100%,520px); margin:auto; padding:0 17px 18px; font-size:14px; line-height:1.55 }\n#tips .bar { position:sticky; top:0; background:#0e1625; padding:9px 0; display:flex; align-items:center; justify-content:space-between }\n.bar button { width:36px; height:36px; padding:0 }\n#tips p { margin:6px 0 12px; color:#d6e0ee }\n#tips b { color:var(--ch-mint) }\n#tips .items { display:grid; grid-template-columns:24px 1fr; align-items:center; gap:8px 10px; margin-top:10px }\n.items img { width:24px; height:24px; image-rendering:pixelated }\n#ranking { height:48px; padding:0 10px; flex-direction:column; gap:2px; color:#ffcb68; font-size:12px }\n.ready:has(#ranking:not([hidden])) .record svg { display:none }\n#retryScore { position:absolute; top:10px; left:50%; transform:translateX(-50%); color:#ffcb68 }\n#scores { padding:0 12px 12px; background:#0e1625fa; text-align:left }\n#scores .bar {\n  position:sticky; top:0; z-index:1; width:100%; display:flex; align-items:center;\n  justify-content:space-between; padding:7px 0; background:#0e1625;\n}\n#scores h2 { color:var(--ch-mint); line-height:1.1 }\n#scores small, #scoreStatus { color:var(--ch-muted) }\n#scoreStatus { margin:auto; padding:14px; text-align:center; max-width:32ch }\n#scoreTable { flex-shrink:0; width:100%; border-collapse:collapse; table-layout:fixed; font:600 13px/1.3 var(--ch-mono) }\n#scoreTable th, #scoreTable td { text-align:right; padding:5px 3px; border-bottom:1px solid #263449 }\n#scoreTable th { color:var(--ch-muted) }\n#scoreTable thead th { font-size:11px; background:#1b273b }\n#scoreTable tr > :first-child { width:9%; text-align:center }\n#scoreTable tr > :nth-child(2) { text-align:left; overflow-wrap:anywhere; font-family:system-ui,sans-serif }\n#scoreTable tr > :nth-child(3) { width:4em }\n#scoreTable tr > :last-child { width:6.5em }\n#scoreTable tbody tr:first-child > * { color:#ffcf77 }\n#scoreTable tbody tr:nth-child(2) th { color:#e4edf9 }\n#scoreTable tbody tr:nth-child(3) th { color:#efaa83 }\nfooter { height:70px }\n.ready, .actions { width:100%; gap:9px }\n.record { gap:9px; padding:0 6px; flex:1 }\n.record svg { color:#ffcb68; width:23px; height:23px }\n.record span { font:700 10px/1.4 var(--ch-mono); color:var(--ch-muted); letter-spacing:1.2px }\n#best { display:block; color:var(--ch-ink); font:800 19px/1.1 var(--ch-mono); letter-spacing:1px }\n#start { flex:1.25; min-width:48% }\n.actions, .actions button { touch-action:none; -webkit-touch-callout:none }\n.actions button { flex:1; height:50px; padding:0 6px }\n.actions button svg { pointer-events:none }\n.actions .primary { flex:1.15 }\n.actions button[aria-pressed=true]:not(.primary) { color:var(--ch-mint); border-color:currentColor; background:#103a40 }\n#loading { position:absolute; inset:0; background:var(--ch-bg); display:grid; place-items:center; padding:20px }\n.live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }\ndialog { border:0; padding:0; margin:0; max-width:none; max-height:none; height:100%; width:100%; background:#090e18 }\ndialog::backdrop { background:#090e18 }\n.shell.big {\n  position:fixed; inset:0; display:flex; align-items:center; justify-content:center;\n  width:100%; height:100%; z-index:10000; background:#090e18;\n  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);\n  container-type:size;\n}\n.big .console {\n  width:min(100%,calc((100vh - 124px)*8/7));\n  width:min(100cqw,calc((100cqh - 124px)*8/7));\n  max-width:none;\n}\n.big .console header, .big .console footer { padding:0 4px }\n@container (max-width:365px) {\n  header, footer { padding:0 8px }\n  .brand { gap:6px }\n  .tools { gap:0 }\n  .tools button { width:34px }\n  .actions { gap:6px }\n  .actions button { gap:5px; font-size:13px }\n  .record { padding:0 3px; gap:6px }\n  #best { font-size:16px }\n  #ranking { padding:0 6px }\n  #ranking:not([hidden]) + #start svg { display:none }\n  #scoreTable { font-size:12px }\n  #start { font-size:13px; padding:0 6px }\n}\n@container (max-width:299px) {\n  .brand img, .record svg, .actions svg { display:none }\n  .tools button { width:30px }\n  #scores { padding:0 6px 6px }\n  #scoreTable { font-size:11px }\n  .ready { gap:4px }\n  .record span { letter-spacing:0 }\n  #best { font-size:14px }\n  .panel { gap:5px }\n  .panel button { height:32px }\n  #summary { margin:0 }\n}\n@media (orientation:landscape) and (max-height:560px) {\n  .big .console { display:grid; grid-template-columns:64px minmax(0,1fr) 100px; align-items:center; width:min(100%,calc(100vh * 8 / 7 + 164px)); width:min(100cqw,calc(100cqh * 8 / 7 + 164px)) }\n  .big .console header,.big .console footer,.big .tools,.big .ready,.big .actions { flex-direction:column; justify-content:center; height:auto }\n  .big .brand b,.big .brand small,.big .record svg { display:none }\n  .big .brand img { display:block; margin-bottom:8px }\n  .big .record { padding:0; margin-bottom:10px }\n  .big #ranking { width:100%; flex-direction:row; padding:0 4px }\n  .big .actions button,.big #start { flex:auto; width:100%; height:58px; flex-direction:column; font-size:12px; padding:0; gap:3px }\n  .big .actions { gap:14px }\n}\n",
+  "version": "0.1.3",
   "images": {
     "damage_txt": "iVBORw0KGgoAAAANSUhEUgAAACMAAAAFCAYAAADPLFVyAAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAZiS0dEAP8A9AAAgeqn/wAAAAlwSFlzAAAuIwAALiMBeKU/dgAAAAd0SU1FB+kHFBUXAxajSIUAAABQSURBVCjPrVLZCgAgDNLo/3/Z3jpgc0H55GQXbgQgLBAnFOgysYo+CHIPXUmR40p4VQund3hkjbg5cjPYuTy1VizDwPLspM/5vbj1D/D2lwbe5BwH3i+jgQAAAABJRU5ErkJggg==",
     "energy": "iVBORw0KGgoAAAANSUhEUgAAACMAAAAFCAYAAADPLFVyAAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAZiS0dEAP8A9AAAgeqn/wAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAd0SU1FB+kIAhY2B2g1uLQAAABbSURBVCjPrZLBEsAwBESfTv7/l7eXTkcUcagLYXeDxACxmz1eLvbnDh9zNLVM/yPui0oEO/wprjgCuIqL/RQaNBrzNuRYxE8n/WMzajiswXtnGzrhK272B1+7AbbAKu5nYNqOAAAAAElFTkSuQmCC",

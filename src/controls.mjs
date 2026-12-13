@@ -3,6 +3,15 @@ import { WIDTH, HEIGHT, TOP, clamp } from "./geometry.mjs";
 const PLAY_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight",
   "ArrowUp", "ArrowDown", "Space", "ControlLeft", "AltLeft", "ShiftLeft", "ShiftRight"]);
 
+function capturePointer(element, id) {
+  try { element.setPointerCapture?.(id); }
+  catch { /* Bei fehlender Unterstützung übernimmt das Fenster die Freigabe. */ }
+}
+
+function primaryButton(event) {
+  return event.button === 0 || (event.pointerType === "touch" && event.button === -1);
+}
+
 export class Controls {
   constructor(card) {
     this.card = card;
@@ -35,12 +44,12 @@ export class Controls {
       if (this.queuedByMouse) this.fireUntil = -1;
     });
     listen(canvas, "pointerdown", e => {
-      if (e.button !== 0 || !card.game || this.drag) return;
+      if (!primaryButton(e) || !card.game || this.drag) return;
       if (card.game.status !== "playing") return;
       e.preventDefault();
       card.focusGame();
       card.audio.unlock();
-      canvas.setPointerCapture(e.pointerId);
+      capturePointer(canvas, e.pointerId);
       const p = card.game.player;
       const mouse = e.pointerType === "mouse" && !e.sourceCapabilities?.firesTouchEvents && this.mouseOnly;
       this.drag = { id: e.pointerId, mouse, fromX: e.clientX, fromY: e.clientY,
@@ -55,22 +64,28 @@ export class Controls {
       d.target.x = clamp(d.x + (e.clientX - d.fromX) * WIDTH / rect.width, 0, WIDTH - 32);
       d.target.y = clamp(d.y + (e.clientY - d.fromY) * HEIGHT / rect.height, TOP, HEIGHT - 18);
     });
-    for (const action of ["boost", "fire"]) {
+    for (const action of ["shield", "boost", "fire"]) {
       const button = card.el(action);
+      listen(button, "contextmenu", e => e.preventDefault());
       listen(button, "pointerdown", e => {
-        if (e.button !== 0 || card.game?.status !== "playing") return;
+        if (!primaryButton(e) || button.disabled || card.game?.status !== "playing") return;
         e.preventDefault();
-        card.focusGame();
-        card.audio.unlock();
-        button.setPointerCapture(e.pointerId);
-        this.holds.set(e.pointerId, action);
-        if (action === "fire") this.queueFire();
+        capturePointer(button, e.pointerId);
+        this.hold(action, e.pointerId);
+      });
+      // Manche WebViews melden weitere Finger nur als Touch-Ereignisse.
+      listen(button, "touchstart", e => {
+        if (button.disabled || card.game?.status !== "playing") return;
+        e.preventDefault();
+        for (const touch of Array.from(e.changedTouches)) {
+          if (touch.target && !button.contains(touch.target)) continue;
+          this.hold(action, "touch:" + touch.identifier);
+        }
       });
       listen(button, "click", e => {
-        if (e.detail !== 0 || card.game?.status !== "playing") return;
-        if (action === "fire") this.queueFire();
-        else this.boostUntil = card.game.tick + 18;
-        card.focusGame();
+        // Physische Kontakte wurden bereits beim Aufsetzen verarbeitet.
+        if (e.detail !== 0 || e.pointerType || button.disabled || card.game?.status !== "playing") return;
+        this.activate(action, true);
       });
     }
     const release = e => {
@@ -81,8 +96,35 @@ export class Controls {
     };
     for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
       listen(card.shadowRoot, event, release);
+      if (event !== "lostpointercapture") listen(window, event, release);
     }
+    const releaseTouches = e => {
+      for (const touch of Array.from(e.changedTouches)) this.holds.delete("touch:" + touch.identifier);
+    };
+    for (const event of ["touchend", "touchcancel"]) listen(card.shadowRoot, event, releaseTouches);
     listen(canvas, "contextmenu", e => e.preventDefault());
+  }
+
+  hold(action, id) {
+    // Pro Taste genau eine Ereignisquelle verwenden. Dieselbe Berührung
+    // kann sowohl pointerdown als auch touchstart auslösen.
+    let held = false;
+    for (const [otherId, otherAction] of this.holds) {
+      if (otherAction !== action) continue;
+      if (typeof otherId !== typeof id) return;
+      held = true;
+    }
+    this.holds.set(id, action);
+    if (!held) this.activate(action);
+  }
+
+  activate(action, keyboard = false) {
+    const card = this.card;
+    if (card.shadowRoot.activeElement !== card.canvas) card.focusGame();
+    card.audio.unlock();
+    if (action === "shield") card.game.toggleShield();
+    if (action === "fire") this.queueFire();
+    if (action === "boost") this.boostUntil = card.game.tick + (keyboard ? 18 : 1);
   }
 
   get mouseOnly() {
@@ -119,13 +161,14 @@ export class Controls {
       e.stopPropagation();
       e.preventDefault();
       if (e.repeat) return;
-      if (card.help) card.toggleHelp();
+      if (card.board.open) card.toggleScores();
+      else if (card.help) card.toggleHelp();
       else if (game.status === "playing" || game.status === "paused") card.togglePause();
       else if (card.big) card.toggleFull();
       else if (game.status === "over") card.title();
       return;
     }
-    if (card.help) return;
+    if (card.help || card.board.open) return;
     if ((e.code === "Enter" || e.code === "Space") && game.status !== "playing") {
       e.stopPropagation();
       e.preventDefault();
@@ -144,7 +187,7 @@ export class Controls {
 
   poll() {
     const card = this.card;
-    if (!card.config.gamepad || !card.shadowRoot.activeElement || card.help) return;
+    if (!card.config.gamepad || !card.shadowRoot.activeElement || card.help || card.board.open) return;
     let pad;
     try { pad = Array.from(navigator.getGamepads?.() || []).find(p => p?.connected); }
     catch { /* Nicht jede WebView unterstützt die Gamepad-API. */ }

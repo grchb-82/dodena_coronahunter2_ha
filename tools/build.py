@@ -8,7 +8,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 META = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-MODULES = ("geometry", "game", "records", "audio", "display", "view", "controls", "card")
+MODULES = ("geometry", "game", "records", "leaderboard", "audio", "display", "view", "controls", "card")
 
 
 def read_module(name):

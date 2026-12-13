@@ -83,6 +83,28 @@ h2 { margin:0; font-size:clamp(20px,6cqw,28px); letter-spacing:-.7px }
 #tips b { color:var(--ch-mint) }
 #tips .items { display:grid; grid-template-columns:24px 1fr; align-items:center; gap:8px 10px; margin-top:10px }
 .items img { width:24px; height:24px; image-rendering:pixelated }
+#ranking { height:48px; padding:0 10px; flex-direction:column; gap:2px; color:#ffcb68; font-size:12px }
+.ready:has(#ranking:not([hidden])) .record svg { display:none }
+#retryScore { position:absolute; top:10px; left:50%; transform:translateX(-50%); color:#ffcb68 }
+#scores { padding:0 12px 12px; background:#0e1625fa; text-align:left }
+#scores .bar {
+  position:sticky; top:0; z-index:1; width:100%; display:flex; align-items:center;
+  justify-content:space-between; padding:7px 0; background:#0e1625;
+}
+#scores h2 { color:var(--ch-mint); line-height:1.1 }
+#scores small, #scoreStatus { color:var(--ch-muted) }
+#scoreStatus { margin:auto; padding:14px; text-align:center; max-width:32ch }
+#scoreTable { flex-shrink:0; width:100%; border-collapse:collapse; table-layout:fixed; font:600 13px/1.3 var(--ch-mono) }
+#scoreTable th, #scoreTable td { text-align:right; padding:5px 3px; border-bottom:1px solid #263449 }
+#scoreTable th { color:var(--ch-muted) }
+#scoreTable thead th { font-size:11px; background:#1b273b }
+#scoreTable tr > :first-child { width:9%; text-align:center }
+#scoreTable tr > :nth-child(2) { text-align:left; overflow-wrap:anywhere; font-family:system-ui,sans-serif }
+#scoreTable tr > :nth-child(3) { width:4em }
+#scoreTable tr > :last-child { width:6.5em }
+#scoreTable tbody tr:first-child > * { color:#ffcf77 }
+#scoreTable tbody tr:nth-child(2) th { color:#e4edf9 }
+#scoreTable tbody tr:nth-child(3) th { color:#efaa83 }
 footer { height:70px }
 .ready, .actions { width:100%; gap:9px }
 .record { gap:9px; padding:0 6px; flex:1 }
@@ -90,7 +112,9 @@ footer { height:70px }
 .record span { font:700 10px/1.4 var(--ch-mono); color:var(--ch-muted); letter-spacing:1.2px }
 #best { display:block; color:var(--ch-ink); font:800 19px/1.1 var(--ch-mono); letter-spacing:1px }
 #start { flex:1.25; min-width:48% }
-.actions button { flex:1; padding:0 6px; touch-action:none }
+.actions, .actions button { touch-action:none; -webkit-touch-callout:none }
+.actions button { flex:1; height:50px; padding:0 6px }
+.actions button svg { pointer-events:none }
 .actions .primary { flex:1.15 }
 .actions button[aria-pressed=true]:not(.primary) { color:var(--ch-mint); border-color:currentColor; background:#103a40 }
 #loading { position:absolute; inset:0; background:var(--ch-bg); display:grid; place-items:center; padding:20px }
@@ -117,11 +141,20 @@ dialog::backdrop { background:#090e18 }
   .actions { gap:6px }
   .actions button { gap:5px; font-size:13px }
   .record { padding:0 3px; gap:6px }
+  #best { font-size:16px }
+  #ranking { padding:0 6px }
+  #ranking:not([hidden]) + #start svg { display:none }
+  #scoreTable { font-size:12px }
   #start { font-size:13px; padding:0 6px }
 }
 @container (max-width:299px) {
   .brand img, .record svg, .actions svg { display:none }
   .tools button { width:30px }
+  #scores { padding:0 6px 6px }
+  #scoreTable { font-size:11px }
+  .ready { gap:4px }
+  .record span { letter-spacing:0 }
+  #best { font-size:14px }
   .panel { gap:5px }
   .panel button { height:32px }
   #summary { margin:0 }
@@ -132,6 +165,7 @@ dialog::backdrop { background:#090e18 }
   .big .brand b,.big .brand small,.big .record svg { display:none }
   .big .brand img { display:block; margin-bottom:8px }
   .big .record { padding:0; margin-bottom:10px }
+  .big #ranking { width:100%; flex-direction:row; padding:0 4px }
   .big .actions button,.big #start { flex:auto; width:100%; height:58px; flex-direction:column; font-size:12px; padding:0; gap:3px }
   .big .actions { gap:14px }
 }

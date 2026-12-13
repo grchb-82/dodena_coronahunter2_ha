@@ -1,6 +1,7 @@
 import { Game } from "./game.mjs";
 import { STEP } from "./geometry.mjs";
 import { Records } from "./records.mjs";
+import { Leaderboard } from "./leaderboard.mjs";
 import { Controls } from "./controls.mjs";
 import { Display, loadGraphics } from "./display.mjs";
 import { AudioBank } from "./audio.mjs";
@@ -9,7 +10,7 @@ import { view, icon } from "./view.mjs";
 const TAG = "dodena-coronahunter-card";
 const DEFAULTS = { sound: true, highscore: true, fullscreen: true, autofire: true, gamepad: true };
 const LABELS = {
-  sound: "Ton beim Start", highscore: "Bestwert lokal speichern und anzeigen",
+  sound: "Ton beim Start", highscore: "Bestwert und gemeinsame Top 10 aktivieren",
   fullscreen: "Vollbildtaste anzeigen", autofire: "Maus-Autofeuer auf Geräten ohne Touchscreen",
   gamepad: "Gamepad unterstützen"
 };
@@ -48,6 +49,7 @@ export function registerCard({ images, sounds, css, version }) {
       this.records = new Records(this.userId);
       this.audio = new AudioBank(sounds);
       this.controls = new Controls(this);
+      this.board = new Leaderboard(this);
       this.help = false;
       this.big = false;
       this.visible = true;
@@ -67,8 +69,9 @@ export function registerCard({ images, sounds, css, version }) {
     el(id) { return this.shadowRoot.getElementById(id); }
 
     set hass(hass) {
-      const user = hass?.user?.id;
-      if (typeof user !== "string" || user === this.userId) return;
+      this.board.bind(hass);
+      const user = typeof hass?.user?.id === "string" ? hass.user.id : "";
+      if (user === this.userId) return;
       this.userId = user;
       this.records = new Records(user);
       if (this.game) this.title(false);
@@ -111,11 +114,6 @@ export function registerCard({ images, sounds, css, version }) {
       click("quit", () => this.title());
       click("pause", () => this.togglePause());
       click("resume", () => this.togglePause());
-      click("shield", () => {
-        this.focusGame();
-        this.audio.unlock();
-        this.game?.toggleShield();
-      });
       click("sound", () => {
         this.audio.enabled = !this.audio.enabled;
         if (this.audio.enabled) this.audio.unlock();
@@ -123,6 +121,9 @@ export function registerCard({ images, sounds, css, version }) {
         this.audioButton();
         this.focusGame();
       });
+      click("ranking", () => this.toggleScores());
+      click("closeScores", () => this.toggleScores());
+      click("retryScore", () => this.board.save());
       click("help", () => this.toggleHelp());
       click("close", () => this.toggleHelp());
       click("full", () => this.toggleFull());
@@ -172,6 +173,7 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     disconnectedCallback() {
+      this.board.close();
       this.listeners?.abort();
       this.listeners = null;
       this.observer?.disconnect();
@@ -186,6 +188,7 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     title(focus = true) {
+      this.board.reset();
       this.audio.silence();
       this.controls.reset();
       this.help = false;
@@ -199,7 +202,8 @@ export function registerCard({ images, sounds, css, version }) {
     }
 
     start() {
-      if (!this.game || this.help) return;
+      if (!this.game || this.help || this.board.open) return;
+      this.board.reset();
       this.audio.silence();
       this.audio.unlock();
       this.controls.reset();
@@ -236,7 +240,8 @@ export function registerCard({ images, sounds, css, version }) {
 
     focusGame() {
       if (!this.isConnected) return;
-      const target = this.help ? this.el("close") : this.game?.status === "paused" ? this.el("resume") : this.canvas;
+      const target = this.board.open ? this.el("closeScores") :
+        this.help ? this.el("close") : this.game?.status === "paused" ? this.el("resume") : this.canvas;
       target.focus({ preventScroll: true });
       this.requestFrame();
     }
@@ -253,14 +258,24 @@ export function registerCard({ images, sounds, css, version }) {
 
     updateDragTip() {
       this.el("dragTip").textContent =
-        "Ziehe mit einem Finger, um zu steuern. Tippe mit einem zweiten Finger auf „Feuer“ oder halte die Taste für Dauerfeuer. " +
+        "Ziehe mit einem Finger, um zu steuern. Halte „Feuer“ für Dauerfeuer. Du kannst dabei mit weiteren Fingern den Schild antippen und „Boost“ gedrückt halten. " +
         (this.config.autofire && this.controls.mouseOnly
           ? "Beim Ziehen mit der Maus feuert das Schiff automatisch."
           : "Auf diesem Gerät dient das Spielfeld nur zum Steuern.");
     }
 
+    toggleScores() {
+      if (!this.game || !this.config.highscore || !this.userId || this.help) return;
+      if (this.game.status !== "title" && this.game.status !== "over") return;
+      if (this.board.open) this.board.close();
+      else this.board.show();
+      this.update();
+      if (this.board.open) this.focusGame();
+      else this.el("ranking").focus({ preventScroll: true });
+    }
+
     toggleHelp() {
-      if (!this.game) return;
+      if (!this.game || this.board.open) return;
       if (this.game.status === "playing") this.togglePause();
       this.help = !this.help;
       if (this.help) this.updateDragTip();
@@ -334,7 +349,11 @@ export function registerCard({ images, sounds, css, version }) {
       this.el("best").textContent = String(g.best).padStart(6, "0");
       if (paused) this.el("summary").textContent = "Level " + g.level + " · " + g.score + " Punkte";
       this.el("start").querySelector("span").textContent = over ? "Noch einmal" : "Spiel starten";
-      this.el("start").disabled = this.help;
+      this.el("ranking").hidden = !this.userId || !this.config.highscore;
+      this.el("ranking").disabled = this.help;
+      this.el("ranking").setAttribute("aria-expanded", String(this.board.open));
+      this.el("help").disabled = this.board.open;
+      this.el("start").disabled = this.help || this.board.open;
       this.el("announce").textContent = over ? "Spiel vorbei. " + g.score + " Punkte." :
         paused ? "Pause" : active ? "Spiel läuft" : "Titelbild";
       this.canvas.setAttribute("aria-label", active ? "Spielfeld · P für Pause" :
@@ -366,7 +385,7 @@ export function registerCard({ images, sounds, css, version }) {
 
     requestFrame() {
       if (!this.isConnected || this.frame || !this.game || document.hidden || (!this.visible && !this.big)) return;
-      if (this.game.status === "playing" || (this.config.gamepad && this.shadowRoot.activeElement && !this.help)) {
+      if (this.game.status === "playing" || (this.config.gamepad && this.shadowRoot.activeElement && !this.help && !this.board.open)) {
         this.frame = requestAnimationFrame(this.drawFrame);
       }
     }
@@ -388,6 +407,7 @@ export function registerCard({ images, sounds, css, version }) {
         this.elapsed -= STEP;
       }
       if (this.game.status === "over") {
+        this.board.finish(this.game);
         this.controls.reset();
         this.update();
       } else if (input) this.draw(input);

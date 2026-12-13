@@ -25,6 +25,9 @@ export function view(version, images) {
     "Verstärkung · 10 Schaden", "Schwerer Treffer · 12 Schaden", "20 Energiepunkte"];
   const itemRows = items.map((name, i) =>
     '<img alt="" src="data:image/png;base64,' + images["pup_ammo" + (i + 1)] + '"><span>' + name + '</span>').join("");
+  const ranks = Array.from({ length: 10 }, (_, i) => `<tr id="rank${i}" hidden>
+    <th scope="row">${i + 1}</th><td id="player${i}" dir="auto"></td>
+    <td id="level${i}"></td><td id="points${i}"></td></tr>`).join("");
   // Ausschließlich statische Texte und die eingebetteten, geprüften Bilddaten.
   return `
     <ha-card>
@@ -46,6 +49,19 @@ export function view(version, images) {
             <canvas width="256" height="224" tabindex="0" aria-label="CoronaHunter 2 · Spiel starten mit Leertaste"></canvas>
             <div id="loading" role="status">Spiel wird geladen …</div>
             <div id="notice" class="meta" hidden></div>
+            <button id="retryScore" hidden>Top 10 · Erneut senden</button>
+            <div id="scores" class="overlay" role="region" tabindex="0" aria-labelledby="scoreTitle" hidden>
+              <div class="bar">
+                <div><h2 id="scoreTitle">Top 10</h2><small>Beste Partien · Home Assistant</small></div>
+                ${button("closeScores", "Rangliste schließen", "close")}
+              </div>
+              <p id="scoreStatus" role="status"></p>
+              <table id="scoreTable" aria-labelledby="scoreTitle" hidden>
+                <thead><tr><th scope="col">#</th><th scope="col">Spieler</th>
+                  <th scope="col">Level</th><th scope="col">Punkte</th></tr></thead>
+                <tbody>${ranks}</tbody>
+              </table>
+            </div>
             <div id="menu" class="overlay" hidden>
               <div class="panel">
                 <h2>Pause</h2>
@@ -70,6 +86,7 @@ export function view(version, images) {
           <footer>
             <div class="ready">
               <div class="record">${icon("trophy")}<span id="recordLabel">BESTWERT<strong id="best">000000</strong></span></div>
+              <button id="ranking" aria-controls="scores" aria-expanded="false" hidden>${icon("trophy")}Top 10</button>
               <button id="start" class="primary" disabled>${icon("play")}<span>Spiel starten</span></button>
             </div>
             <div class="actions" hidden>
