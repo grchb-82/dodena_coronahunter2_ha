@@ -1,9 +1,9 @@
 {
-  "title": "DODENA CoronaHunter",
+  "title": "DODENA CoronaHunter 2",
   "config": {
     "step": {
       "user": {
-        "title": "DODENA CoronaHunter",
+        "title": "DODENA CoronaHunter 2",
         "description": "Choose an account for the first schedule. Leave it blank to allow everyone to play initially. Add further accounts later under Configure.",
         "data": {
           "user_id": "Home Assistant user"
@@ -49,10 +49,10 @@
     "step": {
       "init": {
         "title": "Manage bedtimes",
-        "description": "Choose an account. ✓ indicates a saved weekly schedule. Accounts without a schedule have no time restrictions.",
+        "description": "✓ marks accounts with a weekly schedule. Leave the switch off to set or edit bedtimes. Turning it on and confirming deletes the selected account’s schedule and allows play at any time.",
         "data": {
           "user_id": "Home Assistant user",
-          "remove": "Remove this account’s weekly schedule"
+          "remove": "No time restrictions"
         }
       },
       "schedule": {
@@ -86,7 +86,7 @@
     "error": {
       "unknown_user": "Choose an active HA account.",
       "invalid_time": "Check the times for all seven days.",
-      "no_plan": "This account has no schedule to remove."
+      "no_plan": "This account already has no time restrictions."
     }
   }
 }

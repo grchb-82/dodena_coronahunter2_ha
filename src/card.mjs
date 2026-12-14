@@ -27,9 +27,30 @@ export function settings(config) {
   return result;
 }
 
-export function registerCard({ images, css, version }) {
-  if (customElements.get(TAG)) return;
+export function registerCard(config) {
+  // Das Kartenelement und die Auswahlliste haben getrennte Lebenszyklen.
+  function ensureRegistered() {
+    if (!customElements.get(TAG)) defineCard(config);
+    const cards = window.customCards ??= [];
+    if (!cards.some(card => card?.type === TAG)) {
+      cards.push({
+        type: TAG, name: "DODENA CoronaHunter 2",
+        description: "CoronaHunter 2 mit Power-ups, Bosskämpfen und gemeinsamer Top 10.",
+        preview: false
+      });
+    }
+  }
 
+  ensureRegistered();
+  if (!customElements.get("home-assistant")) {
+    customElements.whenDefined("home-assistant").then(ensureRegistered);
+  }
+  if (document.readyState !== "complete") {
+    window.addEventListener("load", ensureRegistered, { once: true });
+  }
+}
+
+function defineCard({ images, css, version }) {
   class CoronaHunterCard extends HTMLElement {
     static getStubConfig() { return { ...DEFAULTS }; }
     static getConfigForm() {
@@ -165,6 +186,7 @@ export function registerCard({ images, css, version }) {
     }
 
     lock(reason) {
+      this.board.stopBest();
       if (this.game) {
         this.deactivate();
         this.game = null;
@@ -228,6 +250,11 @@ export function registerCard({ images, css, version }) {
       this.visible = true;
     }
 
+    refreshBest() {
+      const personal = this.config.highscore ? this.records.read() : 0;
+      this.game.setBest(personal, this.board.best);
+    }
+
     title(focus = true) {
       if (!this.graphics || !this.permission.allowed()) return;
       this.board.reset();
@@ -236,10 +263,12 @@ export function registerCard({ images, css, version }) {
       this.help = false;
       this.game = new Game({
         contact: this.graphics.contact,
-        best: this.config.highscore ? this.records.read() : 0,
         emit: (name, value) => this.event(name, value)
       });
+      if (!this.config.highscore) this.board.stopBest();
+      this.refreshBest();
       this.update();
+      this.board.trackBest();
       if (focus) this.focusGame();
     }
 
@@ -251,9 +280,10 @@ export function registerCard({ images, css, version }) {
       this.controls.reset();
       this.last = null;
       this.elapsed = 0;
-      this.game.best = this.config.highscore ? this.records.read() : 0;
+      this.refreshBest();
       this.game.start();
       this.update();
+      this.board.trackBest();
       this.focusGame();
     }
 
@@ -400,7 +430,7 @@ export function registerCard({ images, css, version }) {
       this.el("announce").textContent = over ? "Spiel vorbei. " + g.score + " Punkte." :
         paused ? "Pause" : active ? "Spiel läuft" : "Titelbild";
       this.canvas.setAttribute("aria-label", active ? "Spielfeld · P für Pause" :
-        over ? "Spiel vorbei · Eingabe für Neustart" : "CoronaHunter 2 · Spiel starten mit Leertaste");
+        over ? "Spiel vorbei · Eingabe für Neustart" : "DODENA CoronaHunter 2 · Spiel starten mit Leertaste");
       this.draw();
       if (schedule) this.requestFrame();
     }
@@ -461,11 +491,4 @@ export function registerCard({ images, css, version }) {
   }
 
   customElements.define(TAG, CoronaHunterCard);
-  window.customCards = window.customCards || [];
-  if (!window.customCards.some(card => card.type === TAG)) {
-    window.customCards.push({
-      type: TAG, name: "DODENA CoronaHunter",
-      description: "CoronaHunter 2 mit Originalgrafiken, Power-ups und Bosskämpfen.", preview: true
-    });
-  }
 }

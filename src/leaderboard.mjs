@@ -5,9 +5,13 @@ function newRunId() {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function validScore(score) {
+  return Number.isInteger(score) && score >= 0 && score <= 999999999;
+}
+
 function validRow(row) {
   return typeof row?.name === "string" && row.name.trim() && Array.from(row.name).length <= 64 &&
-    Number.isInteger(row.score) && row.score >= 0 && row.score <= 999999999 &&
+    validScore(row.score) &&
     Number.isInteger(row.level) && row.level >= 1 && row.level <= 9999;
 }
 
@@ -16,6 +20,8 @@ export class Leaderboard {
   constructor(card) {
     this.card = card;
     this.watch = null;
+    this.bestWatch = null;
+    this.best = 0;
     this.result = null;
   }
 
@@ -33,8 +39,45 @@ export class Leaderboard {
     const changed = this.hass?.user?.id !== hass?.user?.id;
     const reconnect = this.hass?.connection !== hass?.connection;
     this.hass = hass;
-    if (changed) this.reset();
-    if (this.open && (reconnect || wasAvailable !== this.available)) this.show();
+    if (changed || reconnect) {
+      this.stopBest();
+      this.reset();
+    } else if (wasAvailable !== this.available && this.card.game) {
+      if (this.available) this.trackBest();
+      else this.stopBest();
+      if (this.open) this.show();
+    }
+  }
+
+  acceptBest(score) {
+    if (!validScore(score) || score <= this.best || !this.card.game || !this.available) return;
+    this.best = score;
+    this.card.refreshBest();
+    this.card.update(false);
+  }
+
+  async trackBest() {
+    if (this.bestWatch || !this.available) return;
+    // Bei geschlossener Tabelle reicht die Punktzahl, ohne Spielernamen.
+    const watch = {};
+    this.bestWatch = watch;
+    try {
+      const stop = await this.hass.connection.subscribeMessage(score => {
+        if (this.bestWatch === watch) this.acceptBest(score);
+      }, { type: "dodena_coronahunter/subscribe", best_only: true });
+      if (this.bestWatch === watch) watch.stop = stop;
+      else await stop();
+    } catch {
+      // Bei einem Lesefehler liefert die geöffnete Tabelle weiterhin Platz 1.
+      if (this.bestWatch === watch) this.bestWatch = null;
+    }
+  }
+
+  stopBest() {
+    const watch = this.bestWatch;
+    this.bestWatch = null;
+    this.best = 0;
+    if (watch?.stop) Promise.resolve().then(watch.stop).catch(() => {});
   }
 
   reset() {
@@ -83,11 +126,12 @@ export class Leaderboard {
     }
     try {
       const stop = await this.hass.connection.subscribeMessage(rows => {
-        if (this.watch !== watch) return;
+        if (this.watch !== watch || !this.available) return;
         if (!Array.isArray(rows) || rows.length > 10 || !rows.every(validRow)) {
           this.render([], "Die Rangliste ist ungültig.");
           return;
         }
+        if (rows.length) this.acceptBest(rows[0].score);
         this.render(rows, rows.length ? "" : "Noch keine Partien. Spiele eine Runde bis zum Ende.");
       }, { type: "dodena_coronahunter/subscribe" });
       if (this.watch === watch) watch.stop = stop;

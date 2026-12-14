@@ -1,9 +1,9 @@
 {
-  "title": "DODENA CoronaHunter",
+  "title": "DODENA CoronaHunter 2",
   "config": {
     "step": {
       "user": {
-        "title": "DODENA CoronaHunter",
+        "title": "DODENA CoronaHunter 2",
         "description": "Wähle ein Konto für den ersten Wochenplan. Ohne Auswahl dürfen zunächst alle spielen. Weitere Konten richtest du später über „Konfigurieren“ ein.",
         "data": {
           "user_id": "HA-Benutzer"
@@ -49,10 +49,10 @@
     "step": {
       "init": {
         "title": "Schlafenszeiten verwalten",
-        "description": "Wähle ein Konto. ✓ kennzeichnet gespeicherte Wochenpläne. Konten ohne Plan haben keine zeitliche Einschränkung.",
+        "description": "✓ markiert Konten mit Wochenplan. Lasse den Schalter aus, um Schlafenszeiten einzurichten oder zu ändern. Wenn du ihn einschaltest und bestätigst, löschst du den Wochenplan des gewählten Kontos. Es kann dann jederzeit spielen.",
         "data": {
           "user_id": "HA-Benutzer",
-          "remove": "Wochenplan für dieses Konto entfernen"
+          "remove": "Keine Zeitbeschränkungen"
         }
       },
       "schedule": {
@@ -86,7 +86,7 @@
     "error": {
       "unknown_user": "Wähle ein aktives HA-Konto.",
       "invalid_time": "Bitte prüfe die Uhrzeiten aller sieben Tage.",
-      "no_plan": "Dieses Konto hat keinen Plan zum Entfernen."
+      "no_plan": "Für dieses Konto gelten bereits keine Zeitbeschränkungen."
     }
   }
 }

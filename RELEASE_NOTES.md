@@ -1,21 +1,21 @@
-# DODENA CoronaHunter v0.1.4
+# DODENA CoronaHunter 2 v0.1.5
 
-## Home Assistant integration
+## Best score
 
-Add **DODENA CoronaHunter** under **Settings → Devices & services → Add integration**. The integration registers the dashboard card automatically. Reload the dashboard and select **DODENA CoronaHunter** from the card picker.
+The card now compares your personal best in this browser with first place in the shared Top 10. The higher score appears on the title screen, during play and after a game.
 
-## Individual weekly bedtimes
+A new leader on another device updates the record threshold even while the table is closed. In that case Home Assistant sends just the top score. To earn a record, beat the higher score. Personal improvements are saved separately, and only the points you earned in a completed game go to the leaderboard.
 
-Choose a Home Assistant account during setup. Use **Configure** to add another account, change a schedule or remove it. Each weekday has its own switch, start time and end time. The suggested hours are 20:00 to 07:00. Accounts without a schedule can play at any time.
+## Dashboard and integration
 
-Schedules use the Home Assistant time zone. Monday 20:00 to 07:00 ends on Tuesday morning. Matching start and end times lock play for 24 hours. An inactive day starts no new lock.
+- Find the integration and card under **DODENA CoronaHunter 2**. The new gaming icon appears in the integration and card header.
+- Home Assistant-managed dashboards register the JavaScript module automatically and update an existing entry at the same path.
+- The card restores its entry in the card picker when the frontend starts.
 
-Bedtime ends active and paused games. The title screen returns when play is allowed again. Home Assistant checks access before delivering game assets and accepting scores. Play requires a live connection and a valid permission from the integration.
+## Time restrictions
 
-## Installation and migration
+Under **Configure**, select an account. Leave **No time restrictions** off to set or edit bedtimes. Turning it on and confirming deletes that account’s weekly schedule and allows play at any time.
 
-1. Remove any previous CoronaHunter dashboard resource and the old standalone JavaScript file. Remove the old `dodena_coronahunter:` entry from `configuration.yaml` if present.
-2. Install the repository through HACS as an **Integration** or copy the complete `custom_components/dodena_coronahunter` folder to `/config/custom_components/`.
-3. Restart Home Assistant, add the integration and configure the intended accounts. Reload all devices. The dashboard card type is `custom:dodena-coronahunter-card`.
+## Updating from 0.1.4
 
-Use individual accounts without permission to edit the integration. Previously downloaded offline copies run independently and must be removed from devices where bedtime rules should apply.
+Update the complete integration, restart Home Assistant and reload the dashboard on each device. Leave any existing module entry in the dashboard resource manager in place. If you manage resources in YAML, set the module URL to `/dodena_coronahunter/dodena-coronahunter-card.js?v=0.1.5` before restarting.

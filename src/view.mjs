@@ -31,11 +31,11 @@ export function view(version, images) {
   // Ausschließlich statische Texte und die eingebetteten, geprüften Bilddaten.
   return `
     <ha-card>
-      <section class="shell" aria-label="DODENA CoronaHunter">
+      <section class="shell" aria-label="DODENA CoronaHunter 2">
         <div class="console">
           <header>
             <div class="brand">
-              <img alt="" src="data:image/png;base64,${images.virus}">
+              <img alt="" src="data:image/png;base64,${images.brand}">
               <div><b>DODENA</b><small>v${version}</small></div>
             </div>
             <div class="tools">
@@ -46,7 +46,7 @@ export function view(version, images) {
             </div>
           </header>
           <div class="stage">
-            <canvas width="256" height="224" tabindex="0" aria-label="CoronaHunter 2 · Spiel starten mit Leertaste"></canvas>
+            <canvas width="256" height="224" tabindex="0" aria-label="DODENA CoronaHunter 2 · Spiel starten mit Leertaste"></canvas>
             <div id="loading" role="status">Spiel wird geladen …</div>
             <div id="gate" class="overlay" hidden>
               <div>
@@ -109,5 +109,5 @@ export function view(version, images) {
         </div>
       </section>
     </ha-card>
-    <dialog aria-label="CoronaHunter im Vollbild"></dialog>`;
+    <dialog aria-label="DODENA CoronaHunter 2 im Vollbild"></dialog>`;
 }

@@ -40,12 +40,13 @@ def build():
     images = assets("*.png")
     sounds = assets("*.mp3")
     # Nur die kleinen Symbole der Kartenoberfläche gehören ins öffentliche Modul.
-    icons = {name: data for name, data in images.items() if name == "virus" or name.startswith("pup_ammo")}
+    icons = {name: data for name, data in images.items() if name.startswith("pup_ammo")}
+    icons["brand"] = base64.b64encode((component / "brand/icon.png").read_bytes()).decode("ascii")
     data = {"css": (SRC / "card.css").read_text(encoding="utf-8"), "version": version, "images": icons}
     media = json.dumps({"images": images, "sounds": sounds}, separators=(",", ":"))
     (frontend / "media.json").write_bytes(media.encode("utf-8"))
     body = "".join(read_module(name) for name in MODULES)
-    bundle = (f'/*! DODENA CoronaHunter v{version} | Port von CoronaHunter 2 */\n'
+    bundle = (f'/*! DODENA CoronaHunter 2 v{version} | Home Assistant */\n'
               '(() => {\n"use strict";\n' + body + '\nregisterCard(' +
               json.dumps(data, ensure_ascii=False, indent=2) + ');\n})();\n')
     target.write_bytes(bundle.encode("utf-8"))

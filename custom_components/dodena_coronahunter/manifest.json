@@ -1,6 +1,6 @@
 {
   "domain": "dodena_coronahunter",
-  "name": "DODENA CoronaHunter",
+  "name": "DODENA CoronaHunter 2",
   "codeowners": [
     "@grchb-82"
   ],
@@ -8,11 +8,13 @@
   "dependencies": [
     "frontend",
     "http",
+    "lovelace",
     "websocket_api"
   ],
   "documentation": "https://github.com/grchb-82/dodena_coronahunter2_ha",
   "integration_type": "service",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/grchb-82/dodena_coronahunter2_ha/issues",
   "single_config_entry": true,
-  "version": "0.1.4"
+  "version": "0.1.5"
 }

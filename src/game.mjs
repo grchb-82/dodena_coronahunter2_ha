@@ -24,9 +24,15 @@ export class Game {
     this.contact = contact;
     this.emit = emit;
     this.random = random;
-    this.best = best;
     this.status = "title";
     this.score = 0;
+    this.setBest(best);
+  }
+
+  setBest(personal, shared = 0) {
+    this.personalBest = personal;
+    this.best = Math.max(personal, shared);
+    if (this.score < this.best) this.record = false;
   }
 
   start() {
@@ -101,7 +107,11 @@ export class Game {
       this.best = this.score;
       if (!this.record) this.emit("hs");
       this.record = true;
-      this.emit("record", this.best);
+    }
+    // Eine persönliche Verbesserung zählt lokal auch unterhalb von Platz 1.
+    if (this.score > this.personalBest) {
+      this.personalBest = this.score;
+      this.emit("record", this.score);
     }
   }
 
